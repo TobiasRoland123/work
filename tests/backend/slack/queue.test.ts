@@ -92,10 +92,16 @@ describe('Slack queue consumer', () => {
       { type: 'queue/v2beta', topic: 'slack-status', retryAfterSeconds: 60 },
     ]);
     expect(config.crons).toContainEqual({ path: '/api/check-users', schedule: '0 0 * * *' });
-    const slackCrons = config.crons.filter((cron: { path: string }) =>
-      cron.path.startsWith('/api/slack')
+    const slackCrons: { path: string; schedule: string }[] = config.crons.filter(
+      (cron: { path: string }) => cron.path.startsWith('/api/slack')
     );
-    expect(slackCrons).toEqual([{ path: '/api/slack/process', schedule: '*/10 5-19 * * 1-5' }]);
+    expect(slackCrons).toHaveLength(56);
+    expect(config.crons.length).toBeLessThanOrEqual(100);
+    for (const cron of slackCrons) {
+      expect(cron.path).toBe('/api/slack/process');
+      // Each entry runs once per weekday (Vercel Hobby compatible), every 15m across 05:00-18:45 UTC.
+      expect(cron.schedule).toMatch(/^(0|15|30|45) ([5-9]|1[0-8]) \* \* 1-5$/);
+    }
   });
 });
 

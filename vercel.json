@@ -32,7 +32,227 @@
     },
     {
       "path": "/api/slack/process",
-      "schedule": "*/10 5-19 * * 1-5"
+      "schedule": "0 5 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 5 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 5 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 5 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 6 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 6 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 6 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 6 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 7 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 7 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 7 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 7 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 8 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 8 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 8 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 8 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 9 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 9 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 9 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 9 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 10 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 10 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 10 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 10 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 11 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 11 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 11 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 11 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 12 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 12 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 12 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 12 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 13 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 13 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 13 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 13 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 14 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 14 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 14 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 14 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 15 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 15 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 15 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 15 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 16 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 16 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 16 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 16 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 17 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 17 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 17 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 17 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "0 18 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "15 18 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "30 18 * * 1-5"
+    },
+    {
+      "path": "/api/slack/process",
+      "schedule": "45 18 * * 1-5"
     }
   ],
   "functions": {
