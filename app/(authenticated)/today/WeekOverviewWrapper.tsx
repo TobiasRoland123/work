@@ -6,6 +6,7 @@ import { getMyUpcomingStatusesAction } from '@/app/actions/statusActions';
 import { pinColleagueAction, unpinColleagueAction } from '@/app/actions/pinActions';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabaseClient';
+import { createAttendanceRefresh, readAffectedUserIds } from '@/lib/status/refresh';
 import { copenhagenDate } from '@/lib/status/active';
 import {
   adjacentWeekday,
@@ -92,7 +93,7 @@ export const WeekOverviewWrapper = ({
   const cache = useRef(new Map([[viewKey(initialView, initialToday), initialProfiles]]));
   const inflight = useRef(new Map<string, Promise<UserWithExtras[] | undefined>>());
   const previous = useRef(initialProfiles);
-  const pending = useRef(false);
+  const refreshQueue = useRef<ReturnType<typeof createAttendanceRefresh> | null>(null);
   const mounted = useRef(false);
   const arrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { seenSince, markSeen } = useLastSeen(userId);
@@ -116,43 +117,6 @@ export const WeekOverviewWrapper = ({
     }
     return request;
   }, []);
-
-  const refetchProfiles = useCallback(async () => {
-    if (pending.current) return;
-    pending.current = true;
-    const target = viewRef.current;
-    try {
-      const [users, upcoming] = await Promise.all([
-        fetchView(target),
-        getMyUpcomingStatusesAction(),
-      ]);
-      if (!mounted.current || !users) return;
-      setPlans(upcoming);
-      // The visitor may have moved on while this was loading; that move applies its own data.
-      if (!sameView(viewRef.current, target)) return;
-      const before = new Set(previous.current.filter(isInOffice).map((person) => person.userId));
-      const arrivals = users.filter((person) => isInOffice(person) && !before.has(person.userId));
-      if (arrivals.length) {
-        setArrival(
-          arrivals.length === 1
-            ? `${personName(arrivals[0])} is now in office`
-            : `${arrivals.length} people are now in office`
-        );
-        if (arrivalTimer.current) clearTimeout(arrivalTimer.current);
-        arrivalTimer.current = setTimeout(() => setArrival(null), 7000);
-      }
-      const now = copenhagenDate();
-      previous.current = users;
-      setProfiles(users);
-      updateToday(now);
-      setLoadedKey(viewKey(target, now));
-      setSyncError(false);
-    } catch {
-      if (mounted.current) setSyncError(true);
-    } finally {
-      pending.current = false;
-    }
-  }, [fetchView, updateToday]);
 
   // Switching day or week updates the page at once. Cached attendance is shown immediately and
   // refreshed; otherwise placeholders stand in until the server answers.
@@ -242,11 +206,54 @@ export const WeekOverviewWrapper = ({
   // Synchronize server attendance with broadcasts, the clock, and browser visibility.
   useEffect(() => {
     mounted.current = true;
-    let lastRefresh = Date.now();
-    const refresh = () => {
+    let active = true;
+    let lastFullRefresh = Date.now();
+    let retryPlans = false;
+    const queue = createAttendanceRefresh(async (plansDirty) => {
+      const includePlans = plansDirty || retryPlans;
       if (document.visibilityState !== 'visible') return;
-      lastRefresh = Date.now();
-      void refetchProfiles();
+      const target = viewRef.current;
+      // A navigation or prefetch started before the event may return an older snapshot.
+      const prior = inflight.current.get(viewKey(target, todayRef.current));
+      const readBoard = async () => {
+        if (prior) await prior.catch(() => undefined);
+        if (active && sameView(viewRef.current, target)) return fetchView(target);
+      };
+      const [board, upcoming] = await Promise.allSettled([
+        readBoard(),
+        includePlans ? getMyUpcomingStatusesAction() : undefined,
+      ]);
+      if (!active) return;
+      retryPlans = upcoming.status === 'rejected';
+      if (upcoming.status === 'fulfilled' && upcoming.value) setPlans(upcoming.value);
+      if (!sameView(viewRef.current, target)) return;
+      if (board.status === 'rejected' || !board.value) {
+        setSyncError(true);
+        return;
+      }
+      const users = board.value;
+      const before = new Set(previous.current.filter(isInOffice).map((person) => person.userId));
+      const arrivals = users.filter((person) => isInOffice(person) && !before.has(person.userId));
+      if (arrivals.length) {
+        setArrival(
+          arrivals.length === 1
+            ? `${personName(arrivals[0])} is now in office`
+            : `${arrivals.length} people are now in office`
+        );
+        if (arrivalTimer.current) clearTimeout(arrivalTimer.current);
+        arrivalTimer.current = setTimeout(() => setArrival(null), 7000);
+      }
+      const now = copenhagenDate();
+      previous.current = users;
+      setProfiles(users);
+      updateToday(now);
+      setLoadedKey(viewKey(target, now));
+      setSyncError(upcoming.status === 'rejected');
+      if (includePlans && upcoming.status === 'fulfilled') lastFullRefresh = Date.now();
+    });
+    refreshQueue.current = queue;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') queue.request(true);
     };
     // While broadcasts arrive, polling is only a safety net for missed events and the date
     // rolling over. Without a live channel (no Supabase, or it dropped), it is the only source.
@@ -254,7 +261,10 @@ export const WeekOverviewWrapper = ({
     let joined = false;
     const channel = supabase
       ?.channel('status-sync')
-      .on('broadcast', { event: 'status_updated' }, refresh)
+      .on('broadcast', { event: 'status_updated' }, ({ payload }) => {
+        if (document.visibilityState === 'visible')
+          queue.request(readAffectedUserIds(payload)?.includes(userId) ?? true);
+      })
       .subscribe((state) => {
         live = state === 'SUBSCRIBED';
         if (!live) return;
@@ -263,7 +273,7 @@ export const WeekOverviewWrapper = ({
         joined = true;
       });
     const timer = window.setInterval(() => {
-      if (!live || Date.now() - lastRefresh >= LIVE_POLL_MS) refresh();
+      if (!live || Date.now() - lastFullRefresh >= LIVE_POLL_MS) refresh();
     }, FALLBACK_POLL_MS);
     document.addEventListener('visibilitychange', refresh);
     const onPopState = () => {
@@ -273,13 +283,16 @@ export const WeekOverviewWrapper = ({
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
+      active = false;
+      refreshQueue.current = null;
+      queue.dispose();
       mounted.current = false;
       clearInterval(timer);
       if (arrivalTimer.current) clearTimeout(arrivalTimer.current);
       document.removeEventListener('visibilitychange', refresh);
       if (channel) void supabase?.removeChannel(channel);
     };
-  }, [refetchProfiles, show]);
+  }, [fetchView, show, updateToday, userId]);
 
   // Remember whether a day or a week was last on screen, so the next plain visit opens it again.
   useEffect(() => rememberWeekScope(view.week ? 'week' : 'day'), [view.week]);
@@ -380,7 +393,7 @@ export const WeekOverviewWrapper = ({
       onNavigate={navigate}
       onPrefetch={prefetch}
       onPinChange={(id, pinned) => void changePin(id, pinned)}
-      onStatusSaved={() => void refetchProfiles()}
+      onStatusSaved={(affectedId = userId) => refreshQueue.current?.request(affectedId === userId)}
       canSetColleagueStatus={canSetColleagueStatus}
       seenSince={seenSince}
       onMarkSeen={markSeen}

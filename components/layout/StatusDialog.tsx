@@ -20,6 +20,7 @@ export type StatusDialogProps = {
   userId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Refresh the hosting board after a save. Other pages refresh through the router. */
   onSaved?: () => void;
   /** Days to preselect in the planner. */
   initialDays?: string[];
@@ -77,8 +78,8 @@ export function StatusDialog({
             colleague={colleague}
             onSaved={() => {
               onOpenChange(false);
-              onSaved?.();
-              router.refresh();
+              if (onSaved) onSaved();
+              else router.refresh();
             }}
             closeButton={
               <DrawerClose className="status-form-close" aria-label="Close status form">

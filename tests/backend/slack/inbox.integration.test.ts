@@ -198,6 +198,13 @@ describe.runIf(process.env.SLACK_TEST_DATABASE === '1')(
         });
         await makeQueuedMessageDue();
         await processSlackInbox();
+        expect(broadcastSend).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            payload: {
+              affectedUserIds: expect.arrayContaining([userID, ...colleagueIds.slice(0, 2)]),
+            },
+          })
+        );
         rows = await db.select().from(status).where(eq(status.sourceMessageKey, key));
         expect(rows.map((row) => row.userID).sort()).toEqual([userID, colleagueIds[1]].sort());
         expect(rows.every((row) => row.status === 'FROM_HOME')).toBe(true);
@@ -212,6 +219,12 @@ describe.runIf(process.env.SLACK_TEST_DATABASE === '1')(
             event_ts: '1788766600.000001',
           },
         });
+        await processQueuedSlackMessage(key, '1788766600.000001');
+        expect(broadcastSend).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            payload: { affectedUserIds: expect.arrayContaining([userID, colleagueIds[1]]) },
+          })
+        );
         expect(await db.select().from(status).where(eq(status.sourceMessageKey, key))).toEqual([]);
       } finally {
         await db.delete(users).where(inArray(users.userId, colleagueIds));
@@ -517,12 +530,12 @@ describe.runIf(process.env.SLACK_TEST_DATABASE === '1')(
           convertedToStatus: false,
         });
         expect(job.processedAt).toBeInstanceOf(Date);
-        expect(job.outcome).toEqual({ reason: 'uncertain_status' });
+        expect(job.outcome).toEqual({ reason: 'uncertain_status', affectedUserIds: [userID] });
         expect(broadcastChannel).toHaveBeenCalledWith('status-sync');
         expect(broadcastSend).toHaveBeenCalledWith({
           type: 'broadcast',
           event: 'status_updated',
-          payload: {},
+          payload: { affectedUserIds: [userID] },
         });
       } finally {
         await db.delete(slackMessages).where(eq(slackMessages.messageKey, uncertainKey));

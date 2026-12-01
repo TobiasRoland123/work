@@ -42,14 +42,18 @@ describe('manual status cache invalidation', () => {
   it.each(writes)('invalidates after a successful write and before broadcast', async (write) => {
     mocks.returning.mockImplementationOnce(async () => {
       expect(mocks.invalidate).not.toHaveBeenCalled();
-      return [{ id: 1 }];
+      return [{ id: 1, userID: 'person' }];
     });
     mocks.send.mockImplementationOnce(async () =>
       expect(mocks.invalidate).toHaveBeenCalledWith('week-overview')
     );
     await write();
     expect(mocks.invalidate).toHaveBeenCalledTimes(1);
-    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send).toHaveBeenCalledWith({
+      type: 'broadcast',
+      event: 'status_updated',
+      payload: { affectedUserIds: ['person'] },
+    });
   });
   it.each(writes)('does not invalidate failed writes', async (write) => {
     mocks.returning.mockRejectedValueOnce(new Error('write failed'));
@@ -61,6 +65,15 @@ describe('manual status cache invalidation', () => {
     mocks.returning.mockResolvedValueOnce([]);
     await write();
     expect(mocks.invalidate).not.toHaveBeenCalled();
+  });
+  it('scopes an admin change to the colleague', async () => {
+    mocks.transaction.mockResolvedValueOnce([{ id: 1 }]);
+    await statusService.createColleagueStatuses('admin', 'colleague', []);
+    expect(mocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: { affectedUserIds: ['colleague'] },
+      })
+    );
   });
   it.each([false, true])(
     'invalidates corrections only when changed=%s after commit',
@@ -74,6 +87,12 @@ describe('manual status cache invalidation', () => {
       });
       expect(mocks.invalidate).toHaveBeenCalledTimes(changed ? 1 : 0);
       expect(mocks.send).toHaveBeenCalledTimes(changed ? 1 : 0);
+      if (changed)
+        expect(mocks.send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            payload: { affectedUserIds: ['person'] },
+          })
+        );
     }
   );
 });
