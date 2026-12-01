@@ -337,15 +337,21 @@ export const statusEchoes = pgTable(
     fromDate: date('from_date').notNull(),
     toDate: date('to_date').notNull(),
     timeNote: text('time_note'),
-    // scheduled → posted, or failed when its day ended unposted, or withdrawn when nothing of it
+    // scheduled → posting → posted (or back to scheduled on definite failure), failed when its day
+    // ended unposted or an in-flight post could not be verified, or withdrawn when nothing of it
     // still stood by then.
     state: text('state')
-      .$type<'scheduled' | 'posted' | 'failed' | 'withdrawn'>()
+      .$type<'scheduled' | 'posting' | 'posted' | 'failed' | 'withdrawn'>()
       .notNull()
       .default('scheduled'),
     attempts: integer('attempts').notNull().default(0),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
     lastError: text('last_error'),
+    // Set when claiming a row before posting so a timeout or crash can reconcile by nonce in Slack.
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    postNonce: text('post_nonce'),
+    // Rendered text at claim time so reconciliation knows what was posted if the response was lost.
+    claimedText: text('claimed_text'),
     channelId: text('channel_id'),
     ts: text('ts'),
     // The text Slack currently shows, so edits are only sent when it changes.

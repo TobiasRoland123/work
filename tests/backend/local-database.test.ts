@@ -33,6 +33,9 @@ const currentSchema = [
   { table_name: 'status_echoes', column_name: 'post_on' },
   { table_name: 'status_echoes', column_name: 'channel_id' },
   { table_name: 'status_echoes', column_name: 'ts' },
+  { table_name: 'status_echoes', column_name: 'claimed_at' },
+  { table_name: 'status_echoes', column_name: 'post_nonce' },
+  { table_name: 'status_echoes', column_name: 'claimed_text' },
 ];
 
 describe('local database bootstrap', () => {

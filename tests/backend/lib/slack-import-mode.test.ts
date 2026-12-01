@@ -59,7 +59,7 @@ describe('historical import Echo and manual write interlock', () => {
       await expect(updateSlackMessage({ channel: 'C1', ts: '1.0', text: 'test' })).rejects.toThrow(
         'temporarily unavailable'
       );
-      const transport = { post: vi.fn(), update: vi.fn() };
+      const transport = { post: vi.fn(), update: vi.fn(), findPosted: vi.fn() };
       expect(await runEchoJob({ force: true, transport })).toEqual({
         posted: 0,
         retrying: 0,
@@ -86,6 +86,7 @@ describe('historical import Echo and manual write interlock', () => {
         fetch,
         transport.post,
         transport.update,
+        transport.findPosted,
         mocks.create,
         mocks.correct,
         mocks.remove,

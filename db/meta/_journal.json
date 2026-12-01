@@ -379,6 +379,13 @@
       "when": 1794614400000,
       "tag": "0053_slack_history_import",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796166358394,
+      "tag": "0054_status_echoes_posting_claim",
+      "breakpoints": true
     }
   ]
 }

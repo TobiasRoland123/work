@@ -13,7 +13,7 @@ const requiredSchema = {
   slack_ai_usage: ['cost_usd'],
   slack_message_feedback: ['preferred_status', 'revision', 'note'],
   employee_stats_access: ['user_id', 'granted_by_user_id', 'granted_at'],
-  status_echoes: ['status_id', 'post_on', 'channel_id', 'ts'],
+  status_echoes: ['status_id', 'post_on', 'channel_id', 'ts', 'claimed_at', 'post_nonce', 'claimed_text'],
 };
 
 export function validateDatabaseEnv(env) {

@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SlackApiError,
   SlackRateLimitError,
+  findSlackMessageByMetadata,
   listSlackUsers,
   getSlackUser,
   getSlackPermalink,
   isActiveSlackMember,
+  postSlackMessage,
   validateSlackBotTeam,
 } from '@/lib/slack/client';
 import {
@@ -268,6 +270,144 @@ describe('Slack client failure and identity boundaries', () => {
         'Invalid Slack permalink'
       );
     }
+  });
+
+  it('serializes message metadata on chat.postMessage', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, channel: 'C1', ts: '1793602801.000100' }))
+    );
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      postSlackMessage({
+        channel: 'C1',
+        text: '🏠 *From Home*',
+        username: 'Anna Andersen',
+        iconUrl: 'https://avatars.slack-edge.com/anna.png',
+        metadata: {
+          event_type: 'work_echo',
+          event_payload: { echoId: 42, nonce: 'nonce-1' },
+        },
+      })
+    ).resolves.toEqual({ channel: 'C1', ts: '1793602801.000100' });
+    expect(fetch.mock.calls[0][0]).toBe('https://slack.com/api/chat.postMessage');
+    expect(Object.fromEntries(new URLSearchParams(fetch.mock.calls[0][1].body))).toEqual({
+      channel: 'C1',
+      text: '🏠 *From Home*',
+      username: 'Anna Andersen',
+      icon_url: 'https://avatars.slack-edge.com/anna.png',
+      metadata: JSON.stringify({
+        event_type: 'work_echo',
+        event_payload: { echoId: 42, nonce: 'nonce-1' },
+      }),
+      unfurl_links: 'false',
+      unfurl_media: 'false',
+    });
+  });
+
+  it('finds a bot message by metadata across conversations.history pages', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            messages: [
+              // Human message with matching metadata must be ignored.
+              {
+                ts: '1793602805.000100',
+                user: 'U1',
+                metadata: {
+                  event_type: 'work_echo',
+                  event_payload: { echoId: 42, nonce: 'nonce-1' },
+                },
+              },
+              // Bot message with a different nonce.
+              {
+                ts: '1793602804.000100',
+                bot_id: 'B1',
+                metadata: {
+                  event_type: 'work_echo',
+                  event_payload: { echoId: 42, nonce: 'other-nonce' },
+                },
+              },
+            ],
+            has_more: true,
+            response_metadata: { next_cursor: 'page-2' },
+          })
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            messages: [
+              {
+                ts: '1793602801.000100',
+                bot_id: 'B1',
+                text: '🏠 *From Home*',
+                metadata: {
+                  event_type: 'work_echo',
+                  event_payload: { echoId: 42, nonce: 'nonce-1' },
+                },
+              },
+            ],
+            has_more: false,
+          })
+        )
+      );
+    vi.stubGlobal('fetch', fetch);
+
+    const oldest = new Date(1793602740_000);
+    await expect(
+      findSlackMessageByMetadata({
+        channel: 'C1',
+        oldest,
+        eventType: 'work_echo',
+        match: (payload) => payload.echoId === 42 && payload.nonce === 'nonce-1',
+      })
+    ).resolves.toEqual({ channel: 'C1', ts: '1793602801.000100', text: '🏠 *From Home*' });
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0][0]).toBe('https://slack.com/api/conversations.history');
+    expect(Object.fromEntries(new URLSearchParams(fetch.mock.calls[0][1].body))).toEqual({
+      channel: 'C1',
+      oldest: '1793602740',
+      inclusive: 'true',
+      include_all_metadata: 'true',
+      limit: '200',
+    });
+    expect(Object.fromEntries(new URLSearchParams(fetch.mock.calls[1][1].body))).toEqual({
+      channel: 'C1',
+      oldest: '1793602740',
+      inclusive: 'true',
+      include_all_metadata: 'true',
+      limit: '200',
+      cursor: 'page-2',
+    });
+  });
+
+  it('throws rather than returning null when conversations.history is truncated', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            messages: [],
+            has_more: true,
+            response_metadata: { next_cursor: '' },
+          })
+        )
+      )
+    );
+    await expect(
+      findSlackMessageByMetadata({
+        channel: 'C1',
+        oldest: new Date(1793602740_000),
+        eventType: 'work_echo',
+        match: () => true,
+      })
+    ).rejects.toMatchObject({ constructor: SlackApiError, errorCode: 'history_truncated' });
   });
 });
 
