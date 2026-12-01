@@ -59,9 +59,9 @@ setup, legacy role migration and checks that require a Slack preview deployment.
 | `pnpm db:seed`                | Synchronize real Slack workspace users. Requires Slack credentials.                      |
 | `pnpm db:migrate`             | Apply pending migrations to a database with an existing migration ledger.                |
 
-`pnpm db:start` is a combined command that generates and pushes schema changes, installs
-triggers, synchronizes real Slack users, and starts Studio and the WebSocket server. Use
-the `local:db` and `sandbox:seed` workflow above for local sandbox development.
+`pnpm db:start` is a combined command that generates and pushes schema changes,
+synchronizes real Slack users, and starts Drizzle Studio. Use the `local:db` and
+`sandbox:seed` workflow above for local sandbox development.
 
 Fresh development databases use schema push rather than replaying the historical migration
 chain. An existing database without a migration ledger needs a verified baseline before

@@ -25,7 +25,6 @@ vi.mock('@/lib/services/statusService', () => ({
     createColleagueStatuses: mocks.create,
     correctImportedStatus: mocks.correct,
     deleteStatusById: mocks.remove,
-    deleteStatusByUserUserId: mocks.remove,
   },
 }));
 
@@ -79,9 +78,6 @@ describe('historical import Echo and manual write interlock', () => {
         'temporarily unavailable'
       );
       await expect(actions.deleteStatusByIdAction(1)).rejects.toThrow('temporarily unavailable');
-      await expect(actions.deleteStatusByUserUserIdAction('admin')).rejects.toThrow(
-        'temporarily unavailable'
-      );
       for (const spy of [
         fetch,
         transport.post,

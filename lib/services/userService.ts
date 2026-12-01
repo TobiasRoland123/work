@@ -1,7 +1,6 @@
 import { withStatusAttribution } from './statusAttribution';
 import { visibleStatusCondition } from '@/lib/status/visible';
-import { invalidateWeekOverview } from './weekOverviewCache';
-import { NewUser, Status, UserWithExtras } from '@/db/types';
+import { Status } from '@/db/types';
 import { db } from '@/db';
 import {
   users,
@@ -17,14 +16,8 @@ import { statusService } from './statusService';
 import { copenhagenDate, resolvePresenceStatus } from '@/lib/status/active';
 import { resolveWorkWeek } from '@/lib/status/week';
 import { overviewStatusCondition, overviewStatusWindow } from './overviewStatusWindow';
-const invalidateUserCache = (userId: string) => {
-  void userId;
-  invalidateWeekOverview();
-};
 
 export const userService = {
-  // Cache invalidation function
-  invalidateUserCache,
   // GET METHODS
   async getUserByEmail(email: string) {
     const userArr = await db.select().from(users).where(eq(users.email, email)).limit(1);
@@ -232,86 +225,4 @@ export const userService = {
 
     return usersWithExtras;
   },
-
-  // POST METHODS
-  // Create user method also goes here
-  async createUser(user: NewUser) {
-    const existingUser = await this.getUserByEmail(user.email);
-    if (existingUser) {
-      throw new Error('User already exists');
-    }
-    const createdUser = await db.insert(users).values(user).returning();
-    if (createdUser.length) invalidateWeekOverview();
-    return createdUser[0];
-  },
-
-  async updateUser(userId: string, updateData: Partial<UserWithExtras>) {
-    // Only include fields that are actual columns in the users table
-    const allowedFields = [
-      'firstName',
-      'lastName',
-      'email',
-      'mobilePhone',
-      'userId' /* add more if needed */,
-    ];
-    const mainUserFields: Record<string, unknown> = {};
-    for (const key of allowedFields) {
-      if (key in updateData) {
-        mainUserFields[key] = updateData[key as keyof UserWithExtras];
-      }
-    }
-
-    // Update main user fields
-    if (Object.keys(mainUserFields).length > 0) {
-      await db.update(users).set(mainUserFields).where(eq(users.userId, userId));
-    }
-
-    // Handle organisationRoles separately
-    if (updateData.organisationRoles && Array.isArray(updateData.organisationRoles)) {
-      await db.delete(users_organisation_roles).where(eq(users_organisation_roles.userId, userId));
-      for (const roleName of updateData.organisationRoles) {
-        const [role] = await db
-          .select()
-          .from(organisation_roles)
-          .where(eq(organisation_roles.role_name, roleName))
-          .limit(1);
-        if (role) {
-          await db.insert(users_organisation_roles).values({
-            userId,
-            organisationRoleId: role.id,
-          });
-        }
-      }
-    }
-
-    // Invalidate cache for this user
-    invalidateUserCache(userId);
-
-    return this.getUserById(userId);
-  },
-
-  async deleteUser(userId: string) {
-    // Delete related organisation roles
-    await db.delete(users_organisation_roles).where(eq(users_organisation_roles.userId, userId));
-    // Delete related business phone numbers
-    await db
-      .delete(users_business_phone_numbers)
-      .where(eq(users_business_phone_numbers.userId, userId));
-    // Delete related statuses
-    await db.delete(status).where(eq(status.userID, userId));
-    // Finally, delete the user
-    await db.delete(users).where(eq(users.userId, userId));
-    invalidateUserCache(userId);
-    return { userId, deleted: true };
-  },
-
-  /* * * * * * THIS METHDOD HAS BEEN COMMENTED OUT DUE TO NOT NEEDING TO CREATE LOGIN LOGIC CAUSE OF THE ENTRA IMPLEMENTATION * * * * * */
-  // async loginUser(email: string, password: string) {
-  //   const user = await this.getUserByEmail(email);
-  //   if (!user) {
-  //     throw new Error('User not found');
-  //   }
-
-  //   return user;
-  // },
 };

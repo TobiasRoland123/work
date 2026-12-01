@@ -2,7 +2,7 @@ import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import { userService } from '@/lib/services/userService';
 import { NewUser } from '@/db/types';
 import { db } from '@/db';
-import { organisation_roles, users } from '@/db/schema';
+import { users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
 
@@ -114,68 +114,6 @@ describe('UserService Tests', () => {
         foundTestUser.businessPhoneNumber === null ||
           typeof foundTestUser.businessPhoneNumber === 'string'
       ).toBe(true);
-    });
-  });
-
-  describe('updateUser', () => {
-    test('should update user fields', async () => {
-      const updatedFirstName = 'UpdatedFirst';
-      const updatedLastName = 'UpdatedLast';
-
-      await userService.updateUser(testUser.userId, {
-        firstName: updatedFirstName,
-        lastName: updatedLastName,
-      });
-
-      const updatedUser = await userService.getUserById(testUser.userId);
-      expect(updatedUser?.firstName).toBe(updatedFirstName);
-      expect(updatedUser?.lastName).toBe(updatedLastName);
-    });
-
-    test('should update organisationRoles', async () => {
-      const newRole = 'TEST_ROLE';
-
-      await db.insert(organisation_roles).values({ role_name: newRole }).onConflictDoNothing?.();
-
-      await userService.updateUser(testUser.userId, {
-        organisationRoles: [newRole],
-      });
-
-      const updatedUser = await userService.getUserById(testUser.userId);
-      expect(updatedUser?.organisationRoles).toContain(newRole);
-    });
-  });
-
-  describe('createUser', () => {
-    test('should create a new user', async () => {
-      const newUser: NewUser = {
-        userId: 'new-user-id',
-        firstName: 'New',
-        lastName: 'User',
-        email: 'new-user@test.com',
-        systemRole: 'EMPLOYEE',
-      };
-      const createdUser = await userService.createUser(newUser);
-      expect(createdUser).toBeDefined();
-      expect(createdUser.email).toBe(newUser.email);
-      expect(createdUser.userId).toBe(newUser.userId);
-      // Clean up created user
-      await db.delete(users).where(eq(users.userId, newUser.userId));
-      await db.delete(users).where(eq(users.email, newUser.email));
-    });
-    test('should throw error when creating user with existing email', async () => {
-      const existingUser: NewUser = {
-        userId: 'existing-user-id',
-        firstName: 'Existing',
-        lastName: 'User',
-        email: 'new-user@test.com',
-        systemRole: 'EMPLOYEE',
-      };
-      await db.insert(users).values(existingUser).onConflictDoNothing?.();
-      await expect(userService.createUser(existingUser)).rejects.toThrow('User already exists');
-      // Clean up created user
-      await db.delete(users).where(eq(users.userId, existingUser.userId));
-      await db.delete(users).where(eq(users.email, existingUser.email));
     });
   });
 });

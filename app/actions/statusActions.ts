@@ -138,8 +138,3 @@ export async function deleteStatusByIdAction(id: number) {
   syncEchoesAfterResponse(userID);
   return deleted;
 }
-export async function deleteStatusByUserUserIdAction(userID: string) {
-  if (userID !== (await requireUserId())) throw new Error('Forbidden');
-  assertManualStatusWritesEnabled();
-  return statusService.deleteStatusByUserUserId(userID);
-}

@@ -237,30 +237,11 @@ export const statusService = {
     return result;
   },
 
-  // PUT METHOD
-  async updateStatusByUserUserId(userID: string, updatedStatus: Partial<NewStatus>) {
-    const updated = await db
-      .update(status)
-      .set(updatedStatus)
-      .where(eq(status.userID, userID))
-      .returning();
-    if (updated.length) invalidateWeekOverview();
-    await broadcastStatusUpdated([...new Set([userID, updatedStatus.userID ?? userID])]);
-    return updated[0];
-  },
-
   // DELETE METHOD
   async deleteStatusById(id: number) {
     const deleted = await db.delete(status).where(eq(status.id, id)).returning();
     if (deleted.length) invalidateWeekOverview();
     await broadcastStatusUpdated(deleted.map((row) => row.userID));
-    return deleted[0];
-  },
-
-  async deleteStatusByUserUserId(userId: string) {
-    const deleted = await db.delete(status).where(eq(status.userID, userId)).returning();
-    if (deleted.length) invalidateWeekOverview();
-    await broadcastStatusUpdated([userId]);
     return deleted[0];
   },
 };

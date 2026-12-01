@@ -35,9 +35,7 @@ beforeEach(() => {
 describe('manual status cache invalidation', () => {
   const writes = [
     () => statusService.createNewStatus({ userID: 'person', status: 'IN_OFFICE' }),
-    () => statusService.updateStatusByUserUserId('person', { status: 'REMOTE' }),
     () => statusService.deleteStatusById(1),
-    () => statusService.deleteStatusByUserUserId('person'),
   ];
   it.each(writes)('invalidates after a successful write and before broadcast', async (write) => {
     mocks.returning.mockImplementationOnce(async () => {
