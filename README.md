@@ -79,8 +79,8 @@ Follow [Slack setup](docs/slack-setup.md) for environment configuration and
 
 ## Testing and checks
 
-Vitest has separate `backend`, `components` and `storybook` projects. `pnpm test` starts
-Vitest across its configured projects; it does not run the separate Playwright E2E suite.
+Vitest has separate `backend` and `components` projects. `pnpm test` starts Vitest across
+its configured projects.
 
 ### Backend tests
 
@@ -98,35 +98,18 @@ schema. `pnpm test:backend` runs the same project in Vitest's default mode.
 
 ### Components and Storybook
 
-Install Playwright browsers and system dependencies before running browser tests, as CI does:
+Install Playwright browsers and system dependencies before running browser component tests, as CI does:
 
 ```sh
 pnpm exec playwright install --with-deps
 pnpm exec vitest run --project components
 ```
 
-For the separate Storybook test runner, start `pnpm storybook` and wait for it to be ready
-on port 6006. In another terminal, run `pnpm test-storybook`. CI builds and serves the
-static Storybook before running this command.
+Run `pnpm storybook` to develop components in Storybook locally, or `pnpm build-storybook`
+to verify the static Storybook build.
 
 Chromatic provides visual regression checks through `pnpm chromatic`. Component tests
 check interactions and rendered behavior alongside those visual comparisons.
-
-### End-to-end tests
-
-`pnpm test:e2e` seeds the E2E user, then runs `tests/e2e.test.ts` with Playwright. Prepare a
-disposable database first and export `AUTH_SECRET`, `SLACK_TEAM_ID` and the `PG*` connection
-settings into the shell so the seed script, session setup and app use the same values.
-The session setup also reads `.env`. Keep `.env.local` consistent with those database and
-auth settings because the development app reads that file.
-
-```sh
-pnpm test:e2e
-```
-
-The Playwright configuration starts `pnpm dev` on port 3000, or reuses an existing server
-outside CI. The suite uses `http://localhost:3000` and creates a signed-in session for its
-test user.
 
 ### Static checks and CI
 
@@ -136,7 +119,7 @@ pnpm typecheck
 ```
 
 [GitHub Actions](.github/workflows/ci.yml) defines the current CI checks: lint, TypeScript,
-backend tests, and component and Storybook tests when relevant files change.
+backend tests, and component tests and Storybook build when relevant files change.
 
 ## Branch strategy
 
