@@ -1,4 +1,5 @@
 import { handleCallback } from '@vercel/queue';
+import { reportError, reportEvent } from '@/lib/observability';
 import { processQueuedSlackMessage, SlackMessagePendingError } from '@/lib/slack/inbox';
 import { slackMessageJob } from '@/lib/slack/queue';
 
@@ -10,7 +11,11 @@ export const POST = handleCallback(
   async (message: unknown) => {
     const parsed = slackMessageJob.safeParse(message);
     if (!parsed.success) {
-      console.error('slack_queue', { outcome: 'invalid_job' });
+      reportEvent(
+        'slack_queue',
+        { route: '/api/queues/slack-status', outcome: 'invalid_job' },
+        { level: 'error' }
+      );
       return;
     }
     const { messageKey, revision } = parsed.data;
@@ -18,7 +23,13 @@ export const POST = handleCallback(
       await processQueuedSlackMessage(messageKey, revision);
     } catch (error) {
       if (error instanceof SlackMessagePendingError) throw error;
-      console.error('slack_queue', { outcome: 'worker_failed', messageKey, revision });
+      reportError(error, {
+        event: 'slack_queue',
+        route: '/api/queues/slack-status',
+        outcome: 'worker_failed',
+        messageKey,
+        revision,
+      });
       // SDK diagnostics must not include database/provider exception bodies or credentials.
       throw new Error('Slack queue processing failed');
     }

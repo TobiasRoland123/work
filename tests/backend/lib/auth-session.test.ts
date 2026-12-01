@@ -88,6 +88,8 @@ describe('persistent Slack sessions with real Auth.js middleware', () => {
     '/api/auth/callback/slack',
     '/api/auth/signout',
     '/api/check-users',
+    '/api/echoes',
+    '/api/health',
     '/api/slack/events',
     '/api/queues/slack-status',
     '/api/slack/process',

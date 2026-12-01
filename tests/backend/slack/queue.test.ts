@@ -77,20 +77,25 @@ describe('Slack queue consumer', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(callbacks.handler!({ text: 'private' })).resolves.toBeUndefined();
     expect(processQueuedSlackMessage).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith('slack_queue', { outcome: 'invalid_job' });
+    expect(log).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      level: 'error',
+      event: 'slack_queue',
+      route: '/api/queues/slack-status',
+      outcome: 'invalid_job',
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private');
   });
-  it('registers a private queue trigger and removes the status-processing cron', () => {
+  it('registers a private queue trigger and schedules a bounded working-hours inbox sweeper', () => {
     const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
     expect(config.functions['app/api/queues/slack-status/route.ts'].experimentalTriggers).toEqual([
       { type: 'queue/v2beta', topic: 'slack-status', retryAfterSeconds: 60 },
     ]);
     expect(config.crons).toContainEqual({ path: '/api/check-users', schedule: '0 0 * * *' });
-    expect(
-      config.crons.filter((cron: { path: string }) => cron.path.startsWith('/api/slack'))
-    ).toEqual([]);
-    expect(config.crons).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ path: '/api/slack/process' })])
+    const slackCrons = config.crons.filter((cron: { path: string }) =>
+      cron.path.startsWith('/api/slack')
     );
+    expect(slackCrons).toEqual([{ path: '/api/slack/process', schedule: '*/10 5-19 * * 1-5' }]);
   });
 });
 
@@ -110,7 +115,12 @@ describe('Slack queue payload bounds', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(callbacks.handler!(payload)).resolves.toBeUndefined();
     expect(processQueuedSlackMessage).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledExactlyOnceWith('slack_queue', { outcome: 'invalid_job' });
+    expect(log).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      level: 'error',
+      event: 'slack_queue',
+      outcome: 'invalid_job',
+    });
   });
   it('allows the maximum reference length without copying unknown data', async () => {
     const boundary = { ...job, messageKey: 'x'.repeat(256) };

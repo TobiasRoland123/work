@@ -31,8 +31,20 @@ import { statusEmoji } from '@/lib/status/emoji';
 import { readAffectedUserIds } from '@/lib/status/refresh';
 import { broadcastStatusUpdated } from '@/lib/status/broadcast';
 import { markEchoDeletedInSlack, syncUserEchoes } from '@/lib/services/echoService';
+import { reportError, reportEvent } from '@/lib/observability';
 
 const MAX_REVIEW_TEXT_LENGTH = 12000;
+/** Lease duration held by a worker while extracting and committing a pending inbox row. */
+export const CLAIM_LEASE_MS = 120_000;
+/** Maximum due rows processed in one scheduled sweeper invocation. */
+export const SWEEPER_BATCH_SIZE = 10;
+/** Stop claiming new rows once this much time has elapsed, staying safely under maxDuration (60s). */
+export const SWEEPER_TIME_BUDGET_MS = 35_000;
+
+export type ProcessSlackInboxOptions = {
+  timeBudgetMs?: number;
+  now?: () => number;
+};
 
 function retainedReviewText(text: string | null | undefined) {
   return text ? text.slice(0, MAX_REVIEW_TEXT_LENGTH) : null;
@@ -42,9 +54,9 @@ function retainedReviewText(text: string | null | undefined) {
 async function syncEchoesQuietly(userId: string) {
   try {
     await syncUserEchoes(userId);
-  } catch {
+  } catch (error) {
     // The scheduled Echo job retries; an import never fails because of an Echo.
-    console.warn('echo_sync', { outcome: 'failed' });
+    reportError(error, { event: 'echo_sync', outcome: 'failed', userId });
   }
 }
 
@@ -160,43 +172,73 @@ export async function enqueueSlackEvent(input: unknown) {
   };
 }
 
-export async function cleanupExpiredSlackMessages() {
+export async function cleanupExpiredSlackMessages(now = new Date()) {
   // Also called by daily directory maintenance when there are no new messages.
-  await db
-    .update(slackMessages)
-    .set({
-      text: null,
-      state: 'review',
-      convertedToStatus: false,
-      processedAt: new Date(),
-      outcome: { reason: 'processing_expired', failureReason: 'processing_expired' },
-    })
-    .where(
-      and(
-        eq(slackMessages.state, 'pending'),
-        lte(slackMessages.receivedAt, new Date(Date.now() - 86400000))
+  const expired =
+    (await db
+      .update(slackMessages)
+      .set({
+        text: null,
+        state: 'review',
+        convertedToStatus: false,
+        processedAt: now,
+        outcome: { reason: 'processing_expired', failureReason: 'processing_expired' },
+      })
+      .where(
+        and(
+          eq(slackMessages.state, 'pending'),
+          lte(slackMessages.receivedAt, new Date(now.getTime() - 86400000))
+        )
       )
+      .returning({
+        messageKey: slackMessages.messageKey,
+        revision: slackMessages.revision,
+        attempts: slackMessages.attempts,
+      })) ?? [];
+  for (const row of expired) {
+    reportEvent(
+      'slack_inbox_gave_up',
+      {
+        messageKey: row.messageKey,
+        revision: row.revision,
+        outcome: 'review',
+        reason: 'processing_expired',
+        attempts: row.attempts,
+      },
+      { level: 'error' }
     );
+  }
+  return expired.length;
 }
 
-export async function processSlackInbox(limit = 2, messageKey?: string, revision?: string) {
-  await cleanupExpiredSlackMessages();
+export async function processSlackInbox(
+  limit = 2,
+  messageKey?: string,
+  revision?: string,
+  options: ProcessSlackInboxOptions = {}
+) {
+  const clock = options.now ?? Date.now;
+  const startedAt = clock();
+  await cleanupExpiredSlackMessages(new Date(clock()));
   const affectedUserIds = new Set<string>();
   const counts = { applied: 0, review: 0, ignored: 0, retried: 0, superseded: 0 };
   for (let i = 0; i < limit; i++) {
+    if (options.timeBudgetMs !== undefined && clock() - startedAt >= options.timeBudgetMs) break;
+    let exhaustedCandidate: typeof slackMessages.$inferSelect | null = null;
     const job = await db.transaction(async (tx) => {
+      const claimNow = new Date(clock());
       const [candidate] = await tx
         .select()
         .from(slackMessages)
         .where(
           and(
             eq(slackMessages.state, 'pending'),
-            lte(slackMessages.nextAttemptAt, new Date()),
+            lte(slackMessages.nextAttemptAt, claimNow),
             messageKey ? eq(slackMessages.messageKey, messageKey) : undefined,
             revision ? eq(slackMessages.revision, revision) : undefined
           )
         )
-        .orderBy(slackMessages.nextAttemptAt)
+        .orderBy(slackMessages.nextAttemptAt, slackMessages.receivedAt)
         .limit(1)
         .for('update', { skipLocked: true });
       if (!candidate) return null;
@@ -208,19 +250,38 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
             state: 'review',
             text: null,
             convertedToStatus: false,
-            processedAt: new Date(),
+            processedAt: claimNow,
             outcome: { reason: 'processing_failed', failureReason: 'processing_failed' },
           })
           .where(eq(slackMessages.messageKey, candidate.messageKey));
-        counts.review++;
+        exhaustedCandidate = candidate;
         return null;
       }
       await tx
         .update(slackMessages)
-        .set({ nextAttemptAt: new Date(Date.now() + 120000), attempts: candidate.attempts + 1 })
+        .set({
+          nextAttemptAt: new Date(claimNow.getTime() + CLAIM_LEASE_MS),
+          attempts: candidate.attempts + 1,
+        })
         .where(eq(slackMessages.messageKey, candidate.messageKey));
       return candidate;
     });
+    if (exhaustedCandidate) {
+      const gaveUp: typeof slackMessages.$inferSelect = exhaustedCandidate;
+      counts.review++;
+      reportEvent(
+        'slack_inbox_gave_up',
+        {
+          messageKey: gaveUp.messageKey,
+          revision: gaveUp.revision,
+          outcome: 'review',
+          reason: 'processing_failed',
+          attempts: gaveUp.attempts,
+        },
+        { level: 'error' }
+      );
+      continue;
+    }
     if (!job) break;
     let failureReason = 'identity_lookup_failed';
     try {
@@ -419,8 +480,9 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
         await syncEchoesQuietly(user.id);
       } else if (extraction.decision === 'review') counts.review++;
       else counts.ignored++;
-      console.info('slack_processing', {
+      reportEvent('slack_processing', {
         messageKey: job.messageKey,
+        revision: job.revision,
         outcome: applied ? (hasRows ? 'apply' : extraction.decision) : 'superseded',
         reason: extraction.reason,
       });
@@ -430,7 +492,7 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
           .update(slackMessages)
           .set({
             attempts: job.attempts,
-            nextAttemptAt: new Date(Date.now() + 10000),
+            nextAttemptAt: new Date(clock() + 10000),
           })
           .where(
             and(
@@ -443,6 +505,7 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
         continue;
       }
       const exhausted = job.attempts >= 4;
+      const failNow = clock();
       await db
         .update(slackMessages)
         .set({
@@ -451,11 +514,11 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
             ? {
                 text: null,
                 convertedToStatus: false,
-                processedAt: new Date(),
+                processedAt: new Date(failNow),
                 outcome: { reason: 'processing_failed', failureReason },
               }
             : {}),
-          nextAttemptAt: new Date(Date.now() + Math.min(3600000, 60000 * 2 ** job.attempts)),
+          nextAttemptAt: new Date(failNow + Math.min(3600000, 60000 * 2 ** job.attempts)),
         })
         .where(
           and(
@@ -464,14 +527,30 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
             eq(slackMessages.state, 'pending')
           )
         );
-      if (exhausted) counts.review++;
-      else counts.retried++;
-      console.warn('slack_processing', {
-        messageKey: job.messageKey,
-        outcome: exhausted ? 'review' : 'retry',
-        reason: failureReason,
-        attempt: job.attempts + 1,
-      });
+      if (exhausted) {
+        counts.review++;
+        reportError(error, {
+          event: 'slack_inbox_gave_up',
+          messageKey: job.messageKey,
+          revision: job.revision,
+          outcome: 'review',
+          reason: failureReason,
+          attempt: job.attempts + 1,
+        });
+      } else {
+        counts.retried++;
+        reportEvent(
+          'slack_processing',
+          {
+            messageKey: job.messageKey,
+            revision: job.revision,
+            outcome: 'retry',
+            reason: failureReason,
+            attempt: job.attempts + 1,
+          },
+          { level: 'warn', sendToSentry: false }
+        );
+      }
     }
   }
   if (counts.applied) {

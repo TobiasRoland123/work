@@ -187,23 +187,30 @@ export const pinnedColleagues = pgTable(
 // Durable inbox. Raw processing text is cleared at terminal outcomes; reviewText retains
 // bounded input only when the latest revision did not create an attendance status.
 // No public RLS policies: only the server database role may access this table.
-export const slackMessages = pgTable('slack_messages', {
-  messageKey: text('message_key').primaryKey(),
-  teamId: text('team_id').notNull(),
-  channelId: text('channel_id').notNull(),
-  messageTs: text('message_ts').notNull(),
-  revision: text('revision').notNull(),
-  slackUserId: text('slack_user_id'),
-  text: text('text'),
-  reviewText: text('review_text'),
-  state: text('state').notNull().default('pending'),
-  attempts: integer('attempts').notNull().default(0),
-  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
-  receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
-  outcome: jsonb('outcome'),
-  convertedToStatus: boolean('converted_to_status'),
-  processedAt: timestamp('processed_at', { withTimezone: true }),
-}).enableRLS();
+export const slackMessages = pgTable(
+  'slack_messages',
+  {
+    messageKey: text('message_key').primaryKey(),
+    teamId: text('team_id').notNull(),
+    channelId: text('channel_id').notNull(),
+    messageTs: text('message_ts').notNull(),
+    revision: text('revision').notNull(),
+    slackUserId: text('slack_user_id'),
+    text: text('text'),
+    reviewText: text('review_text'),
+    state: text('state').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).defaultNow().notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).defaultNow().notNull(),
+    outcome: jsonb('outcome'),
+    convertedToStatus: boolean('converted_to_status'),
+    processedAt: timestamp('processed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('slack_messages_state_next_attempt_idx').on(table.state, table.nextAttemptAt),
+    index('slack_messages_state_processed_idx').on(table.state, table.processedAt),
+  ]
+).enableRLS();
 
 // One row per attempted AI request. Keep it separate from Slack messages so
 // edits, deletion, and inbox cleanup cannot erase costs already incurred.

@@ -20,6 +20,7 @@ const publicPwaRoutes = ['/manifest.webmanifest', '/sw.js', '/offline.html'];
 const serviceRoutes = [
   '/api/check-users',
   '/api/echoes',
+  '/api/health',
   '/api/slack/events',
   '/api/queues/slack-status',
   '/api/slack/process',
