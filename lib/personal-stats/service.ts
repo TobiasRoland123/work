@@ -1,11 +1,11 @@
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { db } from '@/db';
 import { status, users } from '@/db/schema';
 import type { Status } from '@/db/types';
-import { requireUserId } from '@/lib/auth/require-user';
-import { activeWorkspaceMember, getUserRole } from '@/lib/auth/roles';
+import { requirePersonalStatsViewer } from '@/lib/auth/personal-stats';
+import { activeWorkspaceMember } from '@/lib/auth/roles';
 import {
   STATS_START_DATE,
   calendarDays,
@@ -62,13 +62,7 @@ export async function getPersonalStats(
   input: { days?: string; compare?: string } = {},
   now: Date = new Date()
 ): Promise<PersonalStats> {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    notFound();
-  }
-  if (!(await getUserRole(userId))) redirect('/permission-denied');
+  const userId = await requirePersonalStatsViewer();
 
   const range = personalStatsRange(input.days);
   const comparison = input.compare !== 'off' && input.compare !== 'alone';

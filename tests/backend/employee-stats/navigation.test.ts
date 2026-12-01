@@ -13,7 +13,13 @@ import { InstallAppProvider } from '@/components/pwa/InstallApp';
 import { AppShell, isCurrentPath } from '@/components/layout/AppShell';
 
 describe('employee stats navigation', () => {
-  const renderShell = (props: { showEmployeeStats?: boolean; showRoleManagement?: boolean } = {}) =>
+  const renderShell = (
+    props: {
+      showPersonalStats?: boolean;
+      showEmployeeStats?: boolean;
+      showRoleManagement?: boolean;
+    } = {}
+  ) =>
     renderToStaticMarkup(
       React.createElement(
         InstallAppProvider,
@@ -22,22 +28,38 @@ describe('employee stats navigation', () => {
       )
     );
 
-  it('does not expose either link to ordinary users', () => {
+  it('does not expose gated links to ordinary users by default', () => {
     const html = renderShell();
     expect(html).not.toContain('/employee-stats');
     expect(html).not.toContain('Roles');
-    expect(html).toContain('href="/my-stats"');
-    expect(html).toContain('My stats');
+    expect(html).not.toContain('/my-stats');
+    expect(html).not.toContain('My stats');
+    expect(html).toContain('href="/today"');
+    expect(html).toContain('href="/contact"');
+    expect(html).toContain('href="/profile"');
   });
 
-  it('shows the stats link to a manager but not the access controls', () => {
+  it('shows My stats when enabled by the server', () => {
+    const html = renderShell({ showPersonalStats: true });
+    expect(html).toContain('href="/my-stats"');
+    expect(html).toContain('My stats');
+    expect(html).not.toContain('/employee-stats');
+  });
+
+  it('shows the stats link to a manager without personal stats or access controls when flag is off', () => {
     const html = renderShell({ showEmployeeStats: true });
     expect(html).toContain('href="/employee-stats"');
+    expect(html).not.toContain('/my-stats');
     expect(html).not.toContain('/admin/roles');
   });
 
-  it('shows the access controls to the admin', () => {
-    const html = renderShell({ showEmployeeStats: true, showRoleManagement: true });
+  it('shows personal stats, employee stats, and access controls to the admin', () => {
+    const html = renderShell({
+      showPersonalStats: true,
+      showEmployeeStats: true,
+      showRoleManagement: true,
+    });
+    expect(html).toContain('href="/my-stats"');
     expect(html).toContain('href="/employee-stats"');
     expect(html).toContain('href="/admin/roles"');
   });

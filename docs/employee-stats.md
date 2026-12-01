@@ -2,7 +2,7 @@
 
 `/employee-stats` shows how people have worked: an overview of everyone, and a page for each individual. It is restricted to managers and admins. Admins manage application roles.
 
-All active employees can see their own [personal attendance dashboard](personal-stats.md) at `/my-stats`. It compares recorded attendance with the company average and excludes assumed office defaults. Its coverage rules differ from the manager statistics described below.
+Active admins can always see their own [personal attendance dashboard](personal-stats.md) at `/my-stats`; employees and managers gain access when `FEATURE_MY_STATS` is enabled. It compares recorded attendance with the company average and excludes assumed office defaults. Its coverage rules differ from the manager statistics described below.
 
 ## Pages
 

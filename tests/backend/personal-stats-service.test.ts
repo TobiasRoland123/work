@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import type { Status } from '@/db/types';
@@ -55,7 +55,9 @@ const row = (userID: string, id: number): Status => ({
 });
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   vi.stubEnv('SLACK_TEAM_ID', 'configured-workspace');
+  vi.stubEnv('FEATURE_MY_STATS', 'true');
   mocks.requireUserId.mockReset().mockResolvedValue(subject.userId);
   mocks.getUserRole.mockReset().mockResolvedValue('EMPLOYEE');
   mocks.queries.length = 0;
@@ -78,6 +80,10 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('personal stats self access', () => {
   it('rejects unauthenticated requests before reading a role or attendance', async () => {
     mocks.requireUserId.mockRejectedValue(new Error('Unauthorized'));
@@ -92,8 +98,33 @@ describe('personal stats self access', () => {
     expect(mocks.select).not.toHaveBeenCalled();
   });
 
+  it.each(['EMPLOYEE', 'MANAGER'])(
+    'rejects %s before loading attendance when FEATURE_MY_STATS is unset',
+    async (role) => {
+      delete process.env.FEATURE_MY_STATS;
+      mocks.getUserRole.mockResolvedValue(role);
+      await expect(getPersonalStats({ days: '7', compare: 'off' }, now)).rejects.toThrow(
+        'REDIRECT:/permission-denied'
+      );
+      expect(mocks.select).not.toHaveBeenCalled();
+    }
+  );
+
+  it('allows an active ADMIN even when FEATURE_MY_STATS is unset', async () => {
+    delete process.env.FEATURE_MY_STATS;
+    mocks.getUserRole.mockResolvedValue('ADMIN');
+    mocks.data.push([subject], [], [row(subject.userId, 1)]);
+    const result = await getPersonalStats({ days: '7', compare: 'off' }, now);
+    expect(mocks.getUserRole).toHaveBeenCalledExactlyOnceWith(subject.userId);
+    expect(result).toMatchObject({
+      range: 7,
+      comparison: false,
+      totals: { office: 5, recorded: 5 },
+    });
+  });
+
   it.each(['EMPLOYEE', 'MANAGER', 'ADMIN'])(
-    'allows an active mapped %s to read only their own attendance',
+    'allows an active mapped %s to read only their own attendance when FEATURE_MY_STATS is enabled',
     async (role) => {
       mocks.getUserRole.mockResolvedValue(role);
       mocks.data.push([subject], [], [row(subject.userId, 1)]);
