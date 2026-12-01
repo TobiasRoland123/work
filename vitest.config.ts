@@ -39,6 +39,10 @@ export default defineConfig({
               dirname,
               'tests/components/status-actions.mock.ts'
             ),
+            '@/app/actions/bugReportActions': path.resolve(
+              dirname,
+              'tests/components/bug-report-actions.mock.ts'
+            ),
             '@': path.resolve(dirname, '.'),
           },
         },

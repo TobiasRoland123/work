@@ -698,3 +698,57 @@
   outline: 2px solid var(--office-link);
   outline-offset: 3px;
 }
+
+/* Bug report dialog, opened from the navigation's More menu. */
+.office-bug-report form {
+  display: grid;
+  gap: 6px;
+}
+.office-bug-report label {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.office-bug-report input,
+.office-bug-report textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--office-border);
+  border-radius: 6px;
+  background: var(--office-surface);
+  color: var(--office-ink);
+  font: inherit;
+  font-size: 16px; /* Below 16px, iOS zooms in on focus. */
+}
+.office-bug-report input {
+  min-height: 44px;
+}
+.office-bug-report textarea {
+  min-height: 132px;
+  resize: vertical;
+}
+.office-bug-report input::placeholder,
+.office-bug-report textarea::placeholder {
+  color: var(--office-faint);
+}
+.office-bug-report input:focus-visible,
+.office-bug-report textarea:focus-visible {
+  outline: 2px solid var(--office-link);
+  outline-offset: 1px;
+}
+.office-bug-report .office-bug-report-meta {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.office-bug-report .office-bug-report-error {
+  margin: 8px 0 0;
+  color: #dc2626;
+  font-size: 14px;
+}
+.office-bug-report .office-install-done {
+  margin-top: 16px;
+}
+.office-bug-report .office-install-done:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

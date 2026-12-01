@@ -27,6 +27,7 @@ import {
 import { getTodayReturn, subscribeTodayReturn } from '@/components/week/todayReturn';
 import { AppLink, NavigationFeedbackProvider, useNavigationFeedback } from './NavigationFeedback';
 import { RouteLoadingFallback } from './RouteLoadingFallback';
+import { BugReportButton } from './BugReportButton';
 import './shell.css';
 
 // Shown inline on desktop and behind the "More" menu button on mobile.
@@ -233,6 +234,7 @@ function AppShellFrame({
                 {special.map((link) =>
                   renderLink(link, () => moreMenuRef.current?.hidePopover?.())
                 )}
+                <BugReportButton onOpen={() => moreMenuRef.current?.hidePopover?.()} />
               </div>
             </>
           )}
