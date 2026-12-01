@@ -93,8 +93,8 @@ were checked through Context7 during this investigation.
 ## Local and CI commands
 
 - Backend: `pnpm exec vitest run --project backend`; `pnpm test:backend` is its watch-capable
-  package alias. Database integration cases need a disposable schema; 14 original files
-  additionally require `SLACK_TEST_DATABASE=1` and verify the dedicated local target.
+  package alias. The remaining database cases (`db-integration.test.ts`, `statusService.test.ts`
+  and `userService.test.ts`) need a disposable schema.
 - All Vitest projects: `pnpm exec vitest run`; browser project alone:
   `pnpm exec vitest run --project storybook`.
 - GitHub CI: install locked dependencies, `pnpm lint`, `pnpm exec tsc --noEmit`, prepare
@@ -107,15 +107,17 @@ were checked through Context7 during this investigation.
 - The pre-commit hook runs lint-staged: ESLint for scripts, a TypeScript check, and Prettier
   for app files. Final audit validation also checks changed-test formatting and `git diff --check`.
 
-CI does not currently set `SLACK_TEST_DATABASE=1`, so it skips the 14 opt-in database files.
-This audit enabled them locally. The new query integration file follows that existing
-opt-in convention. Storybook preview marks accessibility diagnostics as `todo`, whereas
+At the time of this audit, CI did not set `SLACK_TEST_DATABASE=1`, so it skipped the opt-in
+database files; this audit enabled them locally. On 1 December 2026 all 16 opt-in
+`*.integration.test.ts` files, including the query integration file added here, were deleted
+and the variable was retired. Storybook preview marks accessibility diagnostics as `todo`, whereas
 its standalone test-runner actively checks axe rules. No unit tests are explicitly skipped
 or marked todo.
 
 ## Exclusions
 
 The following original files were classified by their real dependencies and left unchanged.
+The `*.integration.test.ts` entries were deleted on 1 December 2026.
 They were not claimed as unit-test reviews. All PostgreSQL files still participated in the
 baseline and final backend validation.
 

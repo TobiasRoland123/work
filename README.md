@@ -109,9 +109,6 @@ For the separate Storybook test runner, start `pnpm storybook` and wait for it t
 on port 6006. In another terminal, run `pnpm test-storybook`. CI builds and serves the
 static Storybook before running this command.
 
-Chromatic provides visual regression checks through `pnpm chromatic`. Component tests
-check interactions and rendered behavior alongside those visual comparisons.
-
 ### End-to-end tests
 
 `pnpm test:e2e` seeds the E2E user, then runs `tests/e2e.test.ts` with Playwright. Prepare a
