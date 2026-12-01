@@ -7,7 +7,7 @@ import { StatusDialog } from '@/components/layout/StatusDialog';
 import { StatusForm } from '@/components/StatusForm/StatusForm';
 import { copenhagenDate } from '@/lib/status/active';
 import { workWeekDays, workWeekStart } from '@/lib/status/week';
-import { planStatusAction, planColleagueStatusAction } from './status-actions.mock';
+import { planStatusAction, planColleagueStatusAction } from './attendance-actions.mock';
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -50,7 +50,7 @@ function Harness({ colleague }: { colleague?: { userId: string; name: string } }
       userId="me"
       open={open}
       onOpenChange={setOpen}
-      onSaved={mocks.saved}
+      onSaved={colleague ? mocks.saved : undefined}
       colleague={colleague}
       trigger={<button>Set status</button>}
     />
@@ -78,8 +78,8 @@ it.each([
     await chooseHome();
     await page.getByRole('button', { name: 'Register Status' }).click();
 
-    await expect.poll(() => mocks.saved.mock.calls.length).toBe(1);
-    expect(mocks.refresh).toHaveBeenCalledOnce();
+    await expect.poll(() => (forColleague ? mocks.saved : mocks.refresh).mock.calls.length).toBe(1);
+    expect(forColleague ? mocks.refresh : mocks.saved).not.toHaveBeenCalled();
     const action = forColleague ? planColleagueStatusAction : planStatusAction;
     expect(action).toHaveBeenCalledOnce();
     expect(action.mock.calls[0].at(-1)).toMatchObject({
@@ -119,7 +119,7 @@ it('keeps the entered status and details when saving fails so the person can ret
   expect(mocks.saved).not.toHaveBeenCalled();
   expect(mocks.refresh).not.toHaveBeenCalled();
   await page.getByRole('button', { name: 'Register Status' }).click();
-  await expect.poll(() => mocks.saved.mock.calls.length).toBe(1);
+  await expect.poll(() => mocks.refresh.mock.calls.length).toBe(1);
   expect(planStatusAction).toHaveBeenCalledTimes(2);
 });
 

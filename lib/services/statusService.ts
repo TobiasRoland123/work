@@ -5,7 +5,7 @@ import { NewStatus } from '@/db/types';
 import { adminStatusChanges, slackMessages, status, statusCorrections } from '@/db/schema';
 import { db } from '@/db';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
-import { supabase } from '../supabaseClient';
+import { broadcastStatusUpdated } from '@/lib/status/broadcast';
 import { resolvePresenceStatus } from '@/lib/status/active';
 import { type PlannedStatus, upcomingStatuses } from '@/lib/status/plan';
 import { replacedAnnouncements } from '@/lib/status/admin-change';
@@ -70,13 +70,7 @@ export const statusService = {
       return rows;
     });
     if (createdStatus.length) invalidateWeekOverview();
-    if (supabase) {
-      await supabase.channel('status-sync').send({
-        type: 'broadcast',
-        event: 'status_updated',
-        payload: {},
-      });
-    }
+    await broadcastStatusUpdated([newStatus.userID]);
     // Re-fetch the updated user with extras
     return createdStatus[0];
   },
@@ -130,13 +124,9 @@ export const statusService = {
       }
       return rows;
     });
-    if (created.length) invalidateWeekOverview();
-    if (created.length && supabase) {
-      await supabase.channel('status-sync').send({
-        type: 'broadcast',
-        event: 'status_updated',
-        payload: {},
-      });
+    if (created.length) {
+      invalidateWeekOverview();
+      await broadcastStatusUpdated([userID]);
     }
     return created;
   },
@@ -240,13 +230,9 @@ export const statusService = {
         .where(eq(statusCorrections.id, recordId));
       return { duplicate: !created, changed: true };
     });
-    if (result.changed) invalidateWeekOverview();
-    if (result.changed && supabase) {
-      await supabase.channel('status-sync').send({
-        type: 'broadcast',
-        event: 'status_updated',
-        payload: {},
-      });
+    if (result.changed) {
+      invalidateWeekOverview();
+      await broadcastStatusUpdated([userID]);
     }
     return result;
   },
@@ -259,13 +245,7 @@ export const statusService = {
       .where(eq(status.userID, userID))
       .returning();
     if (updated.length) invalidateWeekOverview();
-    if (supabase) {
-      await supabase.channel('status-sync').send({
-        type: 'broadcast',
-        event: 'status_updated',
-        payload: {},
-      });
-    }
+    await broadcastStatusUpdated([...new Set([userID, updatedStatus.userID ?? userID])]);
     return updated[0];
   },
 
@@ -273,26 +253,14 @@ export const statusService = {
   async deleteStatusById(id: number) {
     const deleted = await db.delete(status).where(eq(status.id, id)).returning();
     if (deleted.length) invalidateWeekOverview();
-    if (supabase) {
-      await supabase.channel('status-sync').send({
-        type: 'broadcast',
-        event: 'status_updated',
-        payload: {},
-      });
-    }
+    await broadcastStatusUpdated(deleted.map((row) => row.userID));
     return deleted[0];
   },
 
   async deleteStatusByUserUserId(userId: string) {
     const deleted = await db.delete(status).where(eq(status.userID, userId)).returning();
     if (deleted.length) invalidateWeekOverview();
-    if (supabase) {
-      await supabase.channel('status-sync').send({
-        type: 'broadcast',
-        event: 'status_updated',
-        payload: {},
-      });
-    }
+    await broadcastStatusUpdated([userId]);
     return deleted[0];
   },
 };

@@ -458,7 +458,7 @@ export function WeekOverview({
   /** Colleagues the signed-in person pinned, in the order they were pinned. */
   pinnedIds: string[];
   onPinChange: (colleagueUserId: string, pinned: boolean) => void;
-  onStatusSaved: () => void;
+  onStatusSaved: (affectedId?: string) => void;
   /** Admins may set a status on behalf of any colleague. */
   canSetColleagueStatus?: boolean;
   /** Whether the side panel starts open; the visitor's last choice, read on the server. */
@@ -1047,7 +1047,7 @@ export function WeekOverview({
         onOpenChange={(open) => !open && setPlanDays(null)}
         initialDays={planDays ?? undefined}
         weekStart={weekStart}
-        onSaved={onStatusSaved}
+        onSaved={() => onStatusSaved(planPerson?.userId ?? userId)}
         colleague={
           planFor !== userId && planPerson
             ? { userId: planFor, name: personName(planPerson) }

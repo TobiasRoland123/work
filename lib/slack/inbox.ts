@@ -28,7 +28,8 @@ import {
   templateFromExtraction,
 } from './learned-shorthand';
 import { statusEmoji } from '@/lib/status/emoji';
-import { supabase } from '@/lib/supabaseClient';
+import { readAffectedUserIds } from '@/lib/status/refresh';
+import { broadcastStatusUpdated } from '@/lib/status/broadcast';
 import { markEchoDeletedInSlack, syncUserEchoes } from '@/lib/services/echoService';
 
 const MAX_REVIEW_TEXT_LENGTH = 12000;
@@ -110,8 +111,18 @@ export async function enqueueSlackEvent(input: unknown) {
         const deleted = await tx
           .delete(status)
           .where(eq(status.sourceMessageKey, event.messageKey))
-          .returning({ id: status.id });
+          .returning({ userId: status.userID });
         statusChanged = deleted.length > 0;
+        if (statusChanged)
+          await tx
+            .update(slackMessages)
+            .set({
+              outcome: {
+                reason: 'deleted',
+                affectedUserIds: [...new Set(deleted.map((row) => row.userId))],
+              },
+            })
+            .where(eq(slackMessages.messageKey, event.messageKey));
         await tx
           .delete(slackMessageFeedback)
           .where(eq(slackMessageFeedback.messageKey, event.messageKey));
@@ -149,13 +160,6 @@ export async function enqueueSlackEvent(input: unknown) {
   };
 }
 
-export async function broadcastSlackStatus() {
-  if (supabase)
-    await supabase
-      .channel('status-sync')
-      .send({ type: 'broadcast', event: 'status_updated', payload: {} });
-}
-
 export async function cleanupExpiredSlackMessages() {
   // Also called by daily directory maintenance when there are no new messages.
   await db
@@ -177,6 +181,7 @@ export async function cleanupExpiredSlackMessages() {
 
 export async function processSlackInbox(limit = 2, messageKey?: string, revision?: string) {
   await cleanupExpiredSlackMessages();
+  const affectedUserIds = new Set<string>();
   const counts = { applied: 0, review: 0, ignored: 0, retried: 0, superseded: 0 };
   for (let i = 0; i < limit; i++) {
     const job = await db.transaction(async (tx) => {
@@ -317,8 +322,12 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
           throw new AttendanceContextPendingError(
             'Earlier announcements changed during extraction'
           );
+        let changedUsers: string[] = [];
         if (hasRows) {
-          await tx.delete(status).where(eq(status.sourceMessageKey, job.messageKey));
+          const removed = await tx
+            .delete(status)
+            .where(eq(status.sourceMessageKey, job.messageKey))
+            .returning({ userID: status.userID });
           const inserted = await tx
             .insert(status)
             .values(
@@ -346,6 +355,7 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
               })
             )
             .returning({ id: status.id, userID: status.userID });
+          changedUsers = [...new Set([...removed, ...inserted].map((row) => row.userID))];
           const directTargets = (extraction.replaces ?? []).flatMap((id) => context.sourceIds[id]);
           // A correction of a correction inherits its ancestors. Deleting the
           // intermediate message must not resurrect a plan the latest one replaced.
@@ -376,7 +386,10 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
             state: hasRows ? 'applied' : extraction.decision === 'ignore' ? 'ignored' : 'review',
             convertedToStatus: rows.some((row) => row.status !== null),
             processedAt: new Date(),
-            outcome: { reason: extraction.reason },
+            outcome: {
+              reason: extraction.reason,
+              ...(hasRows && { affectedUserIds: changedUsers }),
+            },
           })
           .where(eq(slackMessages.messageKey, job.messageKey));
         // Count only the revision that actually committed. Edits retain the first handling time.
@@ -397,10 +410,11 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
             learningThreshold()
           );
         else await forgetShorthandObservation(tx, job.messageKey);
-        return true;
+        return changedUsers;
       });
       if (!applied) counts.superseded++;
       else if (hasRows) {
+        for (const id of applied) affectedUserIds.add(id);
         counts.applied++;
         await syncEchoesQuietly(user.id);
       } else if (extraction.decision === 'review') counts.review++;
@@ -464,7 +478,7 @@ export async function processSlackInbox(limit = 2, messageKey?: string, revision
     invalidateWeekOverview();
     // A failed broadcast must not turn a successfully committed import into a retry.
     try {
-      await broadcastSlackStatus();
+      await broadcastStatusUpdated([...affectedUserIds]);
     } catch {
       /* The dashboard also refreshes periodically. */
     }
@@ -483,6 +497,7 @@ export async function processQueuedSlackMessage(messageKey: string, revision: st
   const counts = await processSlackInbox(1, messageKey, revision);
   const [job] = await db
     .select({
+      outcome: slackMessages.outcome,
       state: slackMessages.state,
       revision: slackMessages.revision,
       nextAttemptAt: slackMessages.nextAttemptAt,
@@ -500,6 +515,6 @@ export async function processQueuedSlackMessage(messageKey: string, revision: st
   if (job.state === 'deleted' || (job.state === 'applied' && !counts.applied)) {
     // Repeat invalidation on queue retries before notifying open browsers.
     invalidateWeekOverview();
-    await broadcastSlackStatus();
+    await broadcastStatusUpdated(readAffectedUserIds(job.outcome));
   }
 }

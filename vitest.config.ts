@@ -34,13 +34,13 @@ export default defineConfig({
       {
         extends: true,
         resolve: {
-          alias: {
-            '@/app/actions/statusActions': path.resolve(
-              dirname,
-              'tests/components/status-actions.mock.ts'
-            ),
-            '@': path.resolve(dirname, '.'),
-          },
+          alias: [
+            {
+              find: /^@\/app\/actions\/(statusActions|pinActions|userActions)$/,
+              replacement: path.resolve(dirname, 'tests/components/attendance-actions.mock.ts'),
+            },
+            { find: '@', replacement: path.resolve(dirname, '.') },
+          ],
         },
         esbuild: { jsx: 'automatic' },
         define: { 'process.env': '{}' },
