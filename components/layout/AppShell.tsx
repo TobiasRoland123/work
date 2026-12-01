@@ -37,6 +37,13 @@ const specialLinks = [
     : []),
 ];
 
+const myStatsLink = {
+  href: '/my-stats',
+  label: 'My stats',
+  Icon: ChartNoAxesCombined,
+  prefetch: null,
+};
+
 const reviewLink = {
   href: '/message-quality',
   label: 'Review',
@@ -80,6 +87,7 @@ function AppShellFrame({
   children,
   showPhoneInvite,
   firstName,
+  showPersonalStats,
   showMessageQuality,
   showEmployeeStats,
   showRoleManagement,
@@ -88,6 +96,7 @@ function AppShellFrame({
   children: ReactNode;
   showPhoneInvite: boolean;
   firstName?: string | null;
+  showPersonalStats: boolean;
   showMessageQuality: boolean;
   showEmployeeStats: boolean;
   showRoleManagement: boolean;
@@ -114,7 +123,7 @@ function AppShellFrame({
   ];
 
   const special: NavLinkItem[] = [
-    { href: '/my-stats', label: 'My stats', Icon: ChartNoAxesCombined, prefetch: null },
+    ...(showPersonalStats ? [myStatsLink] : []),
     ...(showMessageQuality ? [reviewLink, aiCostLink] : []),
     ...(showEmployeeStats ? [employeeStatsLink] : []),
     ...(showRoleManagement ? [rolesLink] : []),
@@ -268,6 +277,7 @@ export function AppShell({
   children,
   showPhoneInvite = false,
   firstName,
+  showPersonalStats = false,
   showMessageQuality = false,
   showEmployeeStats = false,
   showRoleManagement = false,
@@ -277,6 +287,7 @@ export function AppShell({
   /** True until the person has closed the phone app invitation. */
   showPhoneInvite?: boolean;
   firstName?: string | null;
+  showPersonalStats?: boolean;
   showMessageQuality?: boolean;
   showEmployeeStats?: boolean;
   showRoleManagement?: boolean;
@@ -287,6 +298,7 @@ export function AppShell({
       <AppShellFrame
         showPhoneInvite={showPhoneInvite}
         firstName={firstName}
+        showPersonalStats={showPersonalStats}
         showMessageQuality={showMessageQuality}
         showEmployeeStats={showEmployeeStats}
         showRoleManagement={showRoleManagement}

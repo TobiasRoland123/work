@@ -2,11 +2,11 @@
 
 All signed-in people must be active Slack members of the configured workspace. The current `users.system_role` value determines access. Roles are read from the database per request, never trusted from a session or supplied by a profile update.
 
-| Role     | Attendance and colleagues | Set other people's status | Employee stats | Message review and AI costs | Change other people's roles |
-| -------- | ------------------------- | ------------------------- | -------------- | --------------------------- | --------------------------- |
-| Admin    | Yes                       | Yes                       | Yes            | Yes                         | Yes                         |
-| Manager  | Yes                       | No                        | Yes            | No                          | No                          |
-| Employee | Yes                       | No                        | No             | No                          | No                          |
+| Role     | Attendance and colleagues | My stats (`/my-stats`)        | Set other people's status | Employee stats | Message review and AI costs | Change other people's roles |
+| -------- | ------------------------- | ----------------------------- | ------------------------- | -------------- | --------------------------- | --------------------------- |
+| Admin    | Yes                       | Yes                           | Yes                       | Yes            | Yes                         | Yes                         |
+| Manager  | Yes                       | Only with `FEATURE_MY_STATS`  | No                        | Yes            | No                          | No                          |
+| Employee | Yes                       | Only with `FEATURE_MY_STATS`  | No                        | No             | No                          | No                          |
 
 For example, changing an employee to manager adds the overview and individual statistics without exposing message review or role management. Changing a manager to admin adds all remaining features.
 

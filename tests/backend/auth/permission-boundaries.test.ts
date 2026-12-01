@@ -10,10 +10,14 @@ vi.mock('@/lib/auth/employee-stats', () => ({
   requireEmployeeStatsViewer: mocked.guard,
   activeWorkspaceMember: vi.fn(),
 }));
+vi.mock('@/lib/auth/personal-stats', () => ({
+  requirePersonalStatsViewer: mocked.guard,
+}));
 vi.mock('@/lib/auth/message-review', () => ({ requireMessageReviewer: mocked.guard }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import { getEmployeeStats, getEmployeeProfile, listEmployees } from '@/lib/employee-stats/service';
+import { getPersonalStats } from '@/lib/personal-stats/service';
 import { listUserRoles } from '@/lib/admin/roles';
 import { getMessageQualityDashboard } from '@/lib/message-quality/service';
 import { getAiCostDashboard } from '@/lib/ai-cost/service';
@@ -24,6 +28,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('permission redirect boundaries', () => {
   it.each([
+    ['personal stats', () => getPersonalStats({})],
     ['stats', () => getEmployeeStats({})],
     ['directory', () => listEmployees()],
     ['profile', () => getEmployeeProfile({ userId: 'colleague' })],

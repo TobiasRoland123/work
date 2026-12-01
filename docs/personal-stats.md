@@ -4,7 +4,7 @@ The personal dashboard at `/my-stats` shows the signed-in person's attendance tr
 
 ## Access and data boundary
 
-`getPersonalStats` authenticates through `requireUserId` and checks `getUserRole` at the read boundary. An active, Slack-mapped employee, manager or admin in the configured `SLACK_TEAM_ID` workspace can use it. Missing authentication returns the normal not-found response. An account without an active mapped role goes to `/permission-denied`.
+`getPersonalStats` and `/my-stats` authorize through `requirePersonalStatsViewer`, which authenticates with `requireUserId` and checks `canViewPersonalStats` at the read boundary. Active, Slack-mapped admins in the configured `SLACK_TEAM_ID` workspace always have access. Employees and managers only see **My stats** in navigation and gain access to `/my-stats` when the `FEATURE_MY_STATS` feature flag is enabled (`true` or `1`); when unset or off, they are redirected to `/permission-denied` before any attendance data is loaded. Missing authentication returns the normal not-found response from the service (or redirects to `/login` at the page boundary). An account without an active mapped role goes to `/permission-denied`. See [Feature flags](feature-flags.md).
 
 The service has no target-user parameter. Passing a `userId` field cannot change the subject. Manager employee-statistics services and their permissions remain separate.
 
