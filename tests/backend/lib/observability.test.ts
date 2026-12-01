@@ -189,7 +189,8 @@ describe('observability reporting seam', () => {
     const scrubbed = scrubSentryEvent({
       type: undefined,
       user: { email: 'alice@example.com' },
-      message: 'Failed with Bearer secret-token',
+      breadcrumbs: [{ message: 'Working from home with sick child' }],
+      message: 'Uncaught error mentioning private Slack message',
       request: {
         headers: {
           authorization: 'Bearer secret-token',
@@ -201,16 +202,35 @@ describe('observability reporting seam', () => {
       },
       extra: { text: 'private message', messageKey: 'T:C:1.0' },
       exception: {
-        values: [{ type: 'Error', value: 'postgres://admin:pw@host/db failed' }],
+        values: [
+          {
+            type: 'DatabaseError',
+            value: 'postgres://admin:pw@host/db failed on "Working from home today"',
+          },
+        ],
       },
     });
     expect(scrubbed.user).toBeUndefined();
+    expect(scrubbed.breadcrumbs).toBeUndefined();
     expect(scrubbed.request?.data).toBeUndefined();
     expect(scrubbed.request?.cookies).toBeUndefined();
     expect(scrubbed.request?.headers).toEqual({ 'content-type': 'application/json' });
     expect(scrubbed.extra).toEqual({ messageKey: 'T:C:1.0' });
-    expect(scrubbed.message).toBe('Failed with Bearer [REDACTED]');
-    expect(scrubbed.exception?.values?.[0].value).toBe('postgres://[REDACTED]@host/db failed');
+    expect(scrubbed.message).toBe('[REDACTED]');
+    expect(scrubbed.exception?.values?.[0].value).toBe('DatabaseError');
+
+    const seamEvent = scrubSentryEvent({
+      type: undefined,
+      tags: { observability: 'seam', event: 'echo_job' },
+      message: 'echo_job',
+      exception: {
+        values: [{ type: 'SlackApiError', value: 'echo_job: failed: SlackApiError (missing_scope)' }],
+      },
+    });
+    expect(seamEvent.message).toBe('echo_job');
+    expect(seamEvent.exception?.values?.[0].value).toBe(
+      'echo_job: failed: SlackApiError (missing_scope)'
+    );
   });
 
   it('keeps instrumentation hooks idle without SENTRY_DSN and active with SENTRY_DSN', async () => {

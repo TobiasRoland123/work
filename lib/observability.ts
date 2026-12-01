@@ -176,6 +176,7 @@ function setScopeTags(
   data: Record<string, unknown>,
   errorInfo?: SafeErrorInfo
 ) {
+  scope.setTag('observability', 'seam');
   for (const tag of ['event', 'route', 'outcome', 'reason'] as const) {
     const value = data[tag];
     if (typeof value === 'string' && value.length > 0) {
@@ -257,9 +258,13 @@ export function reportError(error: unknown, context: ErrorReportContext = {}): v
 
 /** Defense-in-depth scrubbing hook for Sentry's automatic instrumentation (`beforeSend`). */
 export function scrubSentryEvent<T extends Sentry.ErrorEvent>(event: T): T {
+  const fromSeam = event.tags?.observability === 'seam';
   const next = { ...event };
   if (next.user) {
     delete next.user;
+  }
+  if (next.breadcrumbs) {
+    delete next.breadcrumbs;
   }
   if (next.request) {
     const headers = next.request.headers
@@ -278,14 +283,20 @@ export function scrubSentryEvent<T extends Sentry.ErrorEvent>(event: T): T {
     next.extra = scrubRecord(next.extra);
   }
   if (typeof next.message === 'string') {
-    next.message = scrubString(next.message);
+    next.message = fromSeam ? scrubString(next.message) : '[REDACTED]';
   }
   if (next.exception?.values) {
     next.exception = {
       ...next.exception,
       values: next.exception.values.map((value) => ({
         ...value,
-        value: typeof value.value === 'string' ? scrubString(value.value) : value.value,
+        // Uncaught exceptions (e.g. from onRequestError) may contain Slack text or provider
+        // bodies in their raw message; replace them with safe error type metadata only.
+        value: fromSeam
+          ? typeof value.value === 'string'
+            ? scrubString(value.value)
+            : value.value
+          : value.type || 'Error',
       })),
     };
   }
