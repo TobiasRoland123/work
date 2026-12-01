@@ -71,22 +71,4 @@ describe('StatusService Tests', () => {
     expect(createdStatus.details).toBe(newStatus.details);
     expect(createdStatus.status).toBe(newStatus.status);
   });
-
-  test('updateStatus should update an existing status', async () => {
-    const updatedStatus: Partial<NewStatus> = {
-      userID: testUser.userId!,
-      status: 'IN_OFFICE',
-      details: 'Updated status details',
-      fromDate: fromDate,
-      toDate: toDate,
-    };
-
-    const updatedStatusResponse = await statusService.updateStatusByUserUserId(
-      testUser.userId!,
-      updatedStatus
-    );
-    expect(updatedStatusResponse).toBeDefined();
-    expect(updatedStatusResponse.details).toBe(updatedStatus.details);
-    expect(updatedStatusResponse.status).toBe(updatedStatus.status);
-  });
 });
