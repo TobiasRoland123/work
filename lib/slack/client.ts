@@ -139,6 +139,11 @@ export async function getSlackPermalink(channel: string, ts: string) {
   return url.toString();
 }
 
+export type SlackMessageMetadata = {
+  event_type: string;
+  event_payload: Record<string, string | number | boolean>;
+};
+
 /**
  * Post a bot message under a person's name and photo (needs chat:write and
  * chat:write.customize). Slack still labels it as coming from the app; it is never sent as the
@@ -149,6 +154,7 @@ export async function postSlackMessage(input: {
   text: string;
   username: string;
   iconUrl?: string | null;
+  metadata?: SlackMessageMetadata;
 }): Promise<{ channel: string; ts: string }> {
   assertManualStatusWritesEnabled();
   const result = await slackRequest<{ channel: string; ts: string }>('chat.postMessage', {
@@ -156,6 +162,7 @@ export async function postSlackMessage(input: {
     text: input.text,
     username: input.username,
     ...(input.iconUrl ? { icon_url: input.iconUrl } : {}),
+    ...(input.metadata ? { metadata: JSON.stringify(input.metadata) } : {}),
     unfurl_links: 'false',
     unfurl_media: 'false',
   });
@@ -168,4 +175,84 @@ export async function postSlackMessage(input: {
 export async function updateSlackMessage(input: { channel: string; ts: string; text: string }) {
   assertManualStatusWritesEnabled();
   await slackRequest('chat.update', { channel: input.channel, ts: input.ts, text: input.text });
+}
+
+type SlackHistoryMessage = {
+  ts?: string;
+  text?: string;
+  bot_id?: string;
+  subtype?: string;
+  metadata?: {
+    event_type?: string;
+    event_payload?: Record<string, unknown>;
+  };
+};
+
+const MAX_HISTORY_PAGES = 20;
+
+/**
+ * Search channel history from `oldest` forward for a bot message carrying matching metadata.
+ * Requires `channels:history` (or `groups:history` for a private channel) and uses
+ * `include_all_metadata=true`. Throws if history is truncated or exceeds the page cap so callers
+ * never mistake an incomplete scan for a confirmed absence.
+ */
+export async function findSlackMessageByMetadata(input: {
+  channel: string;
+  oldest: Date;
+  eventType: string;
+  match: (payload: Record<string, unknown>) => boolean;
+}): Promise<{ channel: string; ts: string; text?: string } | null> {
+  const oldest = String(Math.max(0, Math.floor(input.oldest.getTime() / 1000)));
+  let cursor = '';
+  const seen = new Set<string>();
+  for (let page = 0; page < MAX_HISTORY_PAGES; page += 1) {
+    if (seen.has(cursor))
+      throw new SlackApiError(
+        'Slack conversations.history returned a repeated pagination cursor',
+        'pagination_loop'
+      );
+    seen.add(cursor);
+    const result = await slackRequest<{
+      messages?: SlackHistoryMessage[];
+      has_more?: boolean;
+      response_metadata?: { next_cursor?: string };
+    }>('conversations.history', {
+      channel: input.channel,
+      oldest,
+      inclusive: 'true',
+      include_all_metadata: 'true',
+      limit: '200',
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!Array.isArray(result.messages))
+      throw new SlackApiError('Invalid Slack conversations.history response');
+    for (const message of result.messages) {
+      if (typeof message.ts !== 'string' || (!message.bot_id && message.subtype !== 'bot_message'))
+        continue;
+      if (
+        message.metadata?.event_type === input.eventType &&
+        message.metadata.event_payload &&
+        typeof message.metadata.event_payload === 'object' &&
+        input.match(message.metadata.event_payload)
+      ) {
+        return {
+          channel: input.channel,
+          ts: message.ts,
+          ...(typeof message.text === 'string' ? { text: message.text } : {}),
+        };
+      }
+    }
+    const nextCursor = result.response_metadata?.next_cursor?.trim() ?? '';
+    if (!result.has_more) return null;
+    if (!nextCursor)
+      throw new SlackApiError(
+        'Slack conversations.history response was truncated',
+        'history_truncated'
+      );
+    cursor = nextCursor;
+  }
+  throw new SlackApiError(
+    'Slack conversations.history exceeded page limit while reconciling message',
+    'history_page_limit'
+  );
 }
