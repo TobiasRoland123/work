@@ -1,0 +1,109 @@
+name: Production Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Verify Next.js build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable Corepack & Setup pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.5 --activate
+
+      - name: Use Node.js 23.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '23.x'
+          cache: 'pnpm'
+
+      - name: Restore pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.pnpm-store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build application
+        run: pnpm build
+        env:
+          NODE_ENV: production
+
+  migrate:
+    name: Apply production database migrations
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable Corepack & Setup pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.5 --activate
+
+      - name: Use Node.js 23.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '23.x'
+          cache: 'pnpm'
+
+      - name: Restore pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.pnpm-store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply pending migrations
+        run: pnpm db:deploy-migrate
+        env:
+          DEPLOY_MIGRATIONS_TARGET: production
+          DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+
+  deploy:
+    name: Trigger Vercel production deploy
+    needs: migrate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Trigger Vercel Deploy Hook
+        env:
+          VERCEL_PRODUCTION_DEPLOY_HOOK: ${{ secrets.VERCEL_PRODUCTION_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$VERCEL_PRODUCTION_DEPLOY_HOOK" ]; then
+            echo "VERCEL_PRODUCTION_DEPLOY_HOOK secret is not configured." >&2
+            exit 1
+          fi
+
+          LATEST_MAIN=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          if [ -n "$LATEST_MAIN" ] && [ "$LATEST_MAIN" != "$GITHUB_SHA" ]; then
+            echo "origin/main has advanced to $LATEST_MAIN (this run is $GITHUB_SHA)."
+            echo "Deferring Vercel deploy hook to the queued workflow run so unmigrated code is never deployed."
+            exit 0
+          fi
+
+          curl --fail-with-body -sS -X POST "$VERCEL_PRODUCTION_DEPLOY_HOOK"
+          echo ""

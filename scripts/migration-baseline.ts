@@ -5,9 +5,10 @@
  *   pnpm db:baseline --through 0049_status_supersessions           # dry run
  *   pnpm db:baseline --through 0049_status_supersessions --apply
  *
- * Connects like the app: DATABASE_URL with NODE_ENV=production, otherwise PG* settings.
+ * In production (NODE_ENV=production), requires DATABASE_MIGRATION_URL (direct or session-pooler,
+ * never port 6543). Outside production, uses DATABASE_MIGRATION_URL, DATABASE_URL, or PG* settings.
  */
-import { pool } from '../db';
+import { openMigrationConnection } from '../lib/db-migrations/connect';
 import { MigrationError, readMigrations, recordBaseline } from '../lib/db-migrations/runner';
 
 async function main() {
@@ -21,9 +22,9 @@ async function main() {
   const index = migrations.findIndex((migration) => migration.tag === through);
   if (index === -1) throw new MigrationError(`No migration named ${through} in db/.`);
 
-  const client = await pool.connect();
+  const connection = await openMigrationConnection();
   try {
-    const { rows } = await client.query(
+    const { rows } = await connection.client.query(
       'select current_database() as database, current_user as "user", inet_server_addr() as host'
     );
     console.info('Target:', rows[0]);
@@ -35,11 +36,10 @@ async function main() {
       console.info('Dry run. Add --apply to record the baseline.');
       return;
     }
-    await recordBaseline(client, migrations, through);
+    await recordBaseline(connection.client, migrations, through);
     console.info('Baseline recorded.');
   } finally {
-    client.release();
-    await pool.end();
+    await connection.close();
   }
 }
 

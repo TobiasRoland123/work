@@ -138,6 +138,16 @@ describe.each(['db/index.ts', 'drizzle.config.ts'])('%s database configuration',
       [urlKey]: injectedUrl,
     });
   });
+
+  it('ignores the removed NEXT_PUBLIC_DATABASE_URL fallback in production', () => {
+    const urlKey = entrypoint === 'db/index.ts' ? 'connectionString' : 'url';
+    const config = readDatabaseConfig(entrypoint, 'production', '', {
+      DATABASE_URL: undefined,
+      DATABASE_MIGRATION_URL: undefined,
+      NEXT_PUBLIC_DATABASE_URL: 'postgresql://legacy-public/db',
+    });
+    expect(config[urlKey]).toBe(testFileUrl);
+  });
 });
 
 describe('drizzle.config.ts SSL configuration', () => {

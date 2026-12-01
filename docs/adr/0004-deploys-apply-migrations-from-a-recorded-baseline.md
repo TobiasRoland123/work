@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 0005-production-migrations-run-outside-vercel-builds.md
 ---
 
 # Deploys apply migrations from a recorded baseline
+
+> Superseded by [ADR 0005](0005-production-migrations-run-outside-vercel-builds.md), which keeps the recorded-baseline Drizzle ledger but moves production migrations out of Vercel builds into a serialized GitHub Actions workflow with a dedicated migration URL, bounded advisory locking, checksum verification, and CI migration testing.
 
 Production code twice shipped ahead of its schema (`pinned_colleagues`, `status_supersessions`), and pages failed until someone applied the missing SQL by hand. Vercel builds now run `pnpm db:deploy-migrate` before `next build`. The runner applies migrations newer than the database's Drizzle ledger, one transaction each, under an advisory lock.
 
