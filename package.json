@@ -32,8 +32,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:baseline": "tsx scripts/migration-baseline.ts",
-    "db:deploy-migrate": "tsx scripts/deploy-migrations.ts",
-    "chromatic": "npx chromatic --project-token=chpt_91242e07e9e9dc0"
+    "db:deploy-migrate": "tsx scripts/deploy-migrations.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.60",
@@ -77,7 +76,6 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@chromatic-com/storybook": "^3",
     "@eslint/eslintrc": "^3",
     "@storybook/addon-a11y": "^8.6.12",
     "@storybook/addon-coverage": "^1.0.5",

@@ -25,7 +25,7 @@ This audit covers all 25 originally assigned files and the new PostgreSQL replac
 | `utils/format-date.test.ts` | Retained | The three cases exercise the displayed absence of redundant ranges, same-year labels with padding/month changes, and both years across year boundaries. Literal expected labels catch user-visible formatting regressions. |
 | `lib/actions/auth.test.ts` | Improved | Exact provider and redirect arguments are meaningful at this thin Auth.js boundary. Tests now also check return values, exclusive sign-in/sign-out dispatch and redirect-error identity, with mocks reset between cases. |
 | `lib/auth/require-user.test.ts` | Improved | Uses the real Next server renderer because ordinary backend React.cache calls do not prove request caching. Added repeated role reads, a same-person demotion on the next render, another signed-in person, and a revoked session. Checks both returned values and one lookup per render. |
-| `lib/services/overviewStatusWindow.integration.test.ts` | Added replacement | Every fixture is selected by the real compiled production predicate in a PostgreSQL VALUES CTE. Each asserts selected IDs independently before comparing full-history presence and week resolution. No persistent rows are created. SLACK_TEST_DATABASE=1 is the existing opt-in integration guard. |
+| `lib/services/overviewStatusWindow.integration.test.ts` | Added replacement | Every fixture is selected by the real compiled production predicate in a PostgreSQL VALUES CTE. Each asserts selected IDs independently before comparing full-history presence and week resolution. No persistent rows are created. SLACK_TEST_DATABASE=1 is the existing opt-in integration guard. Deleted on 1 December 2026 with the other opt-in suites. |
 | `lib/services/overviewStatusWindow.test.ts` | Improved | Retained Copenhagen/DST and actual compiled SQL/parameter contracts. Added empty, unsorted, duplicated and future day requests. Removed the handwritten statusMayAffectOverview predicate; its 13 business cases moved to actual PostgreSQL execution below. |
 | `lib/services/userService.concurrency.test.ts` | Improved | Deferred relation results prove reads start before any deferred result resolves, which detects serialized reads. The list case now uses two people with reversed relation-row order and distinct organisation, role, phone and status values to detect association leaks. The null-today case retains a call-count assertion because avoiding a duplicate resolver call is the behavior under test. |
 | `lib/status/active.test.ts` | Improved | These cases call actual active selection with independent dates. Approximate arrival now asserts the selected row identity rather than merely non-null. Added newest-announcement selection in both input orders and empty selection. |
@@ -37,7 +37,7 @@ This audit covers all 25 originally assigned files and the new PostgreSQL replac
 
 ## Removed and replaced checks
 
-Removed the unit-local `statusMayAffectOverview` implementation and its 12 fixture-driven equivalence cases plus the 500-row history case from `overviewStatusWindow.test.ts`. They could keep passing after the production SQL predicate broke because they ran a copied predicate. All 13 scenarios now execute the real predicate in `overviewStatusWindow.integration.test.ts`; their explicit inclusion/exclusion expectations also prevent two equal but incorrect resolver results from passing unnoticed. The ordinary unit suite retains the full compiled SQL and bound-parameter contract when integration tests are opted out.
+Removed the unit-local `statusMayAffectOverview` implementation and its 12 fixture-driven equivalence cases plus the 500-row history case from `overviewStatusWindow.test.ts`. They could keep passing after the production SQL predicate broke because they ran a copied predicate. All 13 scenarios now execute the real predicate in `overviewStatusWindow.integration.test.ts`; their explicit inclusion/exclusion expectations also prevent two equal but incorrect resolver results from passing unnoticed. The ordinary unit suite retains the full compiled SQL and bound-parameter contract when integration tests are opted out. (That integration file was deleted on 1 December 2026, so the 13 scenarios no longer run.)
 
 The six original fetcher cases retain read/write success, HTTP failure and default-origin coverage in the rewritten suite. Removed the unused auth mock, the incorrect claim that fetchData calls auth, leaked global-fetch replacement and un-restored direct environment writes. Eight current cases add network failure identity and verify HTTP failure before JSON parsing.
 
@@ -255,6 +255,8 @@ No original behavior scenario was deleted without replacement. No production bug
 | deduplicates session and role checks within a render and rechecks the next render | Four real RSC renders deduplicate checks, apply a same-user demotion immediately, avoid sharing another user session, and deny revocation. |
 
 ### `lib/services/overviewStatusWindow.integration.test.ts`
+
+This file was deleted on 1 December 2026 with the other `SLACK_TEST_DATABASE` suites. Its scenarios are no longer executed against PostgreSQL; `overviewStatusWindow.test.ts` keeps the compiled SQL and parameter contract.
 
 | Case and purpose | Observable regression caught |
 | --- | --- |
