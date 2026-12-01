@@ -81,6 +81,60 @@ jobs:
       - name: TypeScript type check
         run: pnpm exec tsc --noEmit
 
+  migration-check:
+    needs: setup
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: work_migrations_ci
+        ports:
+          - 5445:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enable Corepack & Setup pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.5 --activate
+
+      - name: Use Node.js 23.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: '23.x'
+          cache: 'pnpm'
+
+      - name: Restore pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.pnpm-store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify migrations, Drizzle journal, and schema parity
+        run: pnpm db:verify-migrations
+        env:
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5445/work_migrations_ci
+
+      - name: Lint new migration SQL in pull request diff
+        if: github.event_name == 'pull_request'
+        run: pnpm db:lint-migrations --base "origin/${{ github.base_ref }}"
+
   backend-tests:
     needs: setup
     runs-on: ubuntu-latest

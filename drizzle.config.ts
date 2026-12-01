@@ -15,7 +15,7 @@ export default {
   dialect: 'postgresql',
   dbCredentials:
     process.env.NODE_ENV === 'production'
-      ? { url: `${process.env.DATABASE_URL ?? process.env.NEXT_PUBLIC_DATABASE_URL}` }
+      ? { url: `${process.env.DATABASE_MIGRATION_URL ?? process.env.DATABASE_URL ?? ''}` }
       : {
           host: process.env.PGHOST!,
           port: Number(process.env.PGPORT),

@@ -33,6 +33,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:baseline": "tsx scripts/migration-baseline.ts",
     "db:deploy-migrate": "tsx scripts/deploy-migrations.ts",
+    "db:verify-migrations": "tsx scripts/verify-migrations.ts",
+    "db:lint-migrations": "tsx scripts/lint-migrations.ts",
     "chromatic": "npx chromatic --project-token=chpt_91242e07e9e9dc0"
   },
   "dependencies": {

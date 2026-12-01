@@ -58,6 +58,8 @@ setup, legacy role migration and checks that require a Slack preview deployment.
 | `pnpm db:studio`              | Open the database browser at [Drizzle Studio](https://local.drizzle.studio/).            |
 | `pnpm db:seed`                | Synchronize real Slack workspace users. Requires Slack credentials.                      |
 | `pnpm db:migrate`             | Apply pending migrations to a database with an existing migration ledger.                |
+| `pnpm db:verify-migrations`   | Verify migrations, Drizzle journal/drift, and schema parity against an empty Postgres DB.|
+| `pnpm db:lint-migrations`     | Lint migration SQL files for non-backward-compatible statements.                         |
 
 `pnpm db:start` is a combined command that generates and pushes schema changes, installs
 triggers, synchronizes real Slack users, and starts Studio and the WebSocket server. Use
@@ -69,13 +71,15 @@ migrations can run. See [Database migrations](docs/database-migrations.md).
 
 ## Deployment
 
-Vercel uses `pnpm db:deploy-migrate && pnpm build`. Production builds apply pending migrations
-before building the app. Preview builds apply them only with `DEPLOY_MIGRATIONS_PREVIEW=1`;
-enable that only when previews have a database of their own. Local builds and CI do not
-automatically migrate databases.
+Vercel builds are build-only (`"buildCommand": "pnpm build"` in `vercel.json`). Automatic Git-push production deployments on `main` are disabled so [Production Deploy](.github/workflows/deploy-production.yml) controls the rollout order under a serialized concurrency group:
 
-Follow [Slack setup](docs/slack-setup.md) for environment configuration and
-[Database migrations](docs/database-migrations.md) for baseline checks and deployment controls.
+1. Verify `pnpm build` succeeds.
+2. Apply pending database migrations with `pnpm db:deploy-migrate` against the `DATABASE_MIGRATION_URL` GitHub Actions secret (a direct or session-pooler URL; port `6543` is rejected).
+3. Trigger `VERCEL_PRODUCTION_DEPLOY_HOOK` to deploy `main` on Vercel.
+
+Preview branches still deploy automatically on Vercel without touching the production database. Local builds and PR CI never migrate production; CI tests migrations against an isolated PostgreSQL 16 service in the `migration-check` job.
+
+Follow [Slack setup](docs/slack-setup.md) for environment configuration and [Database migrations](docs/database-migrations.md) for baseline checks, expand-then-contract rules, and deployment controls.
 
 ## Testing and checks
 

@@ -1,8 +1,9 @@
 /**
- * Apply pending migrations to the database the app connects to. Refuses to run without a
- * migration ledger instead of replaying the whole history; see docs/database-migrations.md.
+ * Apply pending migrations to the configured database. Refuses to run without a migration
+ * ledger instead of replaying the whole history, and requires `DATABASE_MIGRATION_URL` in
+ * production (never port 6543). See docs/database-migrations.md.
  */
-import { pool } from '../db';
+import { openMigrationConnection } from '../lib/db-migrations/connect';
 import {
   applyPendingMigrations,
   MigrationError,
@@ -10,12 +11,12 @@ import {
 } from '../lib/db-migrations/runner';
 
 async function main() {
-  const client = await pool.connect();
+  const connection = await openMigrationConnection();
   try {
-    await applyPendingMigrations(client, readMigrations('./db'));
+    const applied = await applyPendingMigrations(connection.client, readMigrations('./db'));
+    if (applied.length) console.info(`Database migrations: applied ${applied.join(', ')}.`);
   } finally {
-    client.release();
-    await pool.end();
+    await connection.close();
   }
 }
 

@@ -1,15 +1,28 @@
 /**
- * Runs before `next build` on Vercel (see vercel.json). Applies pending migrations to the
- * deployment's database, or explains why it skipped. A failure stops the build, so the
- * previous deployment keeps serving instead of new code running against an old schema.
+ * Applies pending migrations to a deployment database (run from the GitHub Actions production
+ * deploy workflow after `pnpm build` succeeds, or explicitly in preview environments with their
+ * own database). Uses `DATABASE_MIGRATION_URL` (never port 6543) with a bounded advisory lock
+ * and full ledger checksum verification.
  */
 import { Client } from 'pg';
 import {
   applyPendingMigrations,
+  DEFAULT_LOCK_DEADLINE_MS,
   deployDecision,
   MigrationError,
   readMigrations,
 } from '../lib/db-migrations/runner';
+
+function parseLockDeadlineMs(raw: string | undefined): number {
+  if (!raw?.trim()) return DEFAULT_LOCK_DEADLINE_MS;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new MigrationError(
+      `MIGRATION_LOCK_DEADLINE_MS must be a non-negative integer (got "${raw}").`
+    );
+  }
+  return parsed;
+}
 
 async function main() {
   const decision = deployDecision(process.env);
@@ -17,11 +30,12 @@ async function main() {
     console.info(`Database migrations: skipped, ${decision.reason}`);
     return;
   }
+  const lockDeadlineMs = parseLockDeadlineMs(process.env.MIGRATION_LOCK_DEADLINE_MS);
   const migrations = readMigrations('./db');
   const client = new Client({ connectionString: decision.connectionString });
   await client.connect();
   try {
-    const applied = await applyPendingMigrations(client, migrations);
+    const applied = await applyPendingMigrations(client, migrations, { lockDeadlineMs });
     if (applied.length) console.info(`Database migrations: applied ${applied.join(', ')}.`);
   } finally {
     await client.end();
