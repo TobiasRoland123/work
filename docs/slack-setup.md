@@ -64,18 +64,20 @@ Copy `.env.example` to a local environment file and fill actual values. Keep all
 | `SLACK_CHANNEL_ID`                                       | #wørk channel ID                                                          |
 | `SLACK_BOT_TOKEN`                                        | Separately installed bot token                                            |
 | `SLACK_SIGNING_SECRET`                                   | App Signing Secret                                                        |
-| `CRON_SECRET`                                            | Random secret for the scheduled directory sync, the Echo job and manual diagnostic endpoint |
+| `CRON_SECRET`                                            | Random secret for the scheduled directory sync, the Echo job, the inbox sweeper, and `/api/health` |
 | `AI_GATEWAY_API_KEY`                                         | Vercel AI Gateway API key for attendance extraction                             |
 | `SLACK_EXTRACTION_MODEL` | AI Gateway model ID; defaults to `openai/gpt-6-luna` |
 | `SLACK_SHORTHAND_LEARNING_THRESHOLD` | Positive whole number of agreeing AI readings before a phrase becomes a learned shorthand; unset turns learning off |
+| `SENTRY_DSN`                                             | Optional Sentry DSN for server-side error tracking and alerts; unset disables Sentry completely |
+| `SENTRY_ENVIRONMENT`                                     | Optional Sentry environment label; defaults to `VERCEL_ENV` or `NODE_ENV` |
 | `DATABASE_URL`                                           | Production PostgreSQL connection string                                   |
 | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Local PostgreSQL connection                                               |
 
 Remove the old `AUTH_MICROSOFT_ENTRA_ID_*` values at cutover. Old Entra sessions cannot access the migrated app. Slack sessions persist in this browser for 90 days and renew when requests pass through authenticated middleware. For example, returning on the same browser the following workday does not require another Slack login. Signing out, clearing browser cookies, or letting the session expire requires signing in again. Keep `AUTH_SECRET` stable across deployments; changing it invalidates existing sessions. Initial sign-in checks live bot directory membership; subsequent server authentication checks the local activity flag. Deactivation takes effect after directory sync, daily by default, and blocks API/server-action/page access while preserving data. Run directory sync immediately when faster revocation is required. `NEXT_PUBLIC_DATABASE_URL` is accepted temporarily for existing deployments; move its value to the server-only `DATABASE_URL` and remove the public variable.
 
-`vercel.json` keeps one daily cron for `/api/check-users`, plus weekday crons for the Echo job at `/api/echoes` (see below). It requires exact `Authorization: Bearer <CRON_SECRET>` and also calls `cleanupExpiredSlackMessages`, so the daily directory sync is the cleanup path when no new Slack messages arrive. Vercel Queues invokes the private `/api/queues/slack-status` consumer; it is not a public cron endpoint. Queue delivery uses Vercel's automatic deployment OIDC configuration, so no queue token is added to this table. The queue feature is available on Vercel Hobby; no plan upgrade is required for this feature. Local and preview environments need their own configured queue/consumer setup or manual diagnostics. See the [Vercel Queues quickstart](https://vercel.com/docs/queues/quickstart) and [SDK reference](https://vercel.com/docs/queues/sdk).
+`vercel.json` keeps one daily cron for `/api/check-users`, weekday crons for the Echo job at `/api/echoes` (see below), and a working-hours inbox sweeper at `/api/slack/process` scheduled every 15 minutes from 05:00 to 18:45 UTC on weekdays (covering 06:00–19:45 CET in winter and 07:00–20:45 CEST in summer). Like `/api/echoes`, each sweeper slot is a once-per-day weekday entry so the configuration works on Vercel Hobby (63 total cron entries out of the 100-cron project limit; on Vercel Pro, these 56 entries can be collapsed into a single `*/15 5-18 * * 1-5` or `*/10 5-18 * * 1-5` entry). All cron routes and `/api/health` require exact `Authorization: Bearer <CRON_SECRET>`. `/api/check-users` also calls `cleanupExpiredSlackMessages`, so the daily directory sync remains a cleanup path outside working hours. Vercel Queues invokes the private `/api/queues/slack-status` consumer as the primary low-latency path; it is not a public cron endpoint. Queue delivery uses Vercel's automatic deployment OIDC configuration, so no queue token is added to this table. Local and preview environments need their own configured queue/consumer setup or manual diagnostics. See the [Vercel Queues quickstart](https://vercel.com/docs/queues/quickstart) and [SDK reference](https://vercel.com/docs/queues/sdk).
 
-The authenticated `/api/slack/process` endpoint remains available as a manual diagnostic and backlog path. It does not automatically backfill rows that were created before queue publication was introduced. Queue processing handles one message reference at a time, while the database inbox remains the source of truth for retries and terminal state.
+The authenticated `/api/slack/process` endpoint serves as both the scheduled stuck-inbox sweeper and a manual diagnostic path. Each run claims up to 10 oldest due pending rows within a 35-second time budget (leaving headroom under the 60-second `maxDuration`), using the same 2-minute `next_attempt_at` lease and `FOR UPDATE SKIP LOCKED` row lock as the queue worker so a row is never processed twice concurrently. After draining due rows, it runs the health check. It does not automatically backfill rows that were created before queue publication was introduced. Queue processing handles one message reference at a time, while the database inbox remains the source of truth for retries and terminal state.
 
 ## Echoes in the attendance channel
 
@@ -160,7 +162,7 @@ The event route first commits an accepted event to `slack_messages`, then awaits
 
 The private queue consumer calls `processQueuedSlackMessage`. Database `nextAttemptAt` and the queue retry callback cooperate: pending work is retried automatically, with a two-minute visibility/claim lease and a 60-second retry delay for unexpected worker failures. Each database job has at most five processing attempts; a fifth failure becomes terminal review and clears the normal inbox text. Pending inbox text older than 24 hours is cleared on the next worker or daily maintenance run; that age cutoff does not clear separately retained `review_text`. Invalid queue messages are acknowledged as terminal `invalid_job` diagnostics and are not processed. If a newer Slack revision has replaced a queued one, the older reference cannot apply status rows to the newer revision.
 
-Successful imports and deletions broadcast a UI refresh; the existing 15-second UI polling remains a fallback (see [office presence](office-presence.md) and [WeekOverviewWrapper.tsx](<../app/(authenticated)/today/WeekOverviewWrapper.tsx>)). The queue consumer has a 60-second maximum duration and the extraction call has a 20-second timeout. The authenticated `/api/slack/process` endpoint is retained for manually processing up to two due backlog rows per request; it is not a scheduled queue replacement and does not backfill pre-queue rows automatically.
+Successful imports and deletions broadcast a UI refresh; the existing 15-second UI polling remains a fallback (see [office presence](office-presence.md) and [WeekOverviewWrapper.tsx](<../app/(authenticated)/today/WeekOverviewWrapper.tsx>)). The queue consumer has a 60-second maximum duration and the extraction call has a 20-second timeout. The authenticated `/api/slack/process` endpoint is scheduled every 15 minutes on weekdays during working hours (05:00–18:45 UTC as once-per-day entries compatible with Vercel Hobby) to sweep stuck pending rows in bounded batches (up to 10 rows within a 35-second budget) and report health metrics; it shares the same lease and row lock as the queue consumer and does not backfill pre-queue rows automatically.
 
 Extraction uses Vercel AI SDK with the OpenAI provider pointed at AI Gateway's OpenAI-compatible endpoint, `https://ai-gateway.vercel.sh/v1`. The AI Gateway configuration remains unchanged: set `AI_GATEWAY_API_KEY` as a server-only environment variable in Vercel Production and locally if needed, and use the optional `SLACK_EXTRACTION_MODEL` override (default `openai/gpt-6-luna`). Queue authentication uses Vercel's automatic deployed OIDC integration; it does not require a queue token in `.env`. `OPENAI_API_KEY` is no longer used. For local queue testing, refresh the linked project’s OIDC credentials with `vercel env pull` and run `pnpm dev`. Local Queue SDK calls use the real Vercel Queue service. Use a dedicated development database and configuration; do not point local tests at production or copy sensitive values into this guide. Provider/account access and a real extraction remain unverified until a key is configured. Redeploy after setting production environment variables.
 
@@ -177,6 +179,43 @@ Extraction continues to validate structured output and source comments, interpre
 No API key, live Slack message, production configuration change, deployment or live queue test was performed during this implementation. The key, deployment and an end-to-end queue check are still required.
 
 References: [Slack Events API](https://docs.slack.dev/apis/events-api/), [Vercel Queues quickstart](https://vercel.com/docs/queues/quickstart), [Vercel Queues SDK](https://vercel.com/docs/queues/sdk), [Gateway Chat Completions API](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions), [Gateway API keys](https://vercel.com/docs/ai-gateway/authentication-and-byok/api-keys).
+
+### What to alert on
+
+Server background routes and inbox workers emit single-line structured JSON logs through `lib/observability.ts` (`reportEvent` and `reportError`). When `SENTRY_DSN` is set, errors and warning/error events are also forwarded to Sentry via `instrumentation.ts`. Slack message text, personal details, tokens, and raw exception bodies are scrubbed from both logs and Sentry payloads; only normalized identifiers (`messageKey`, `revision`, `route`), outcome/reason codes, error names/codes, and counts are emitted.
+
+#### Log events to monitor
+
+| Event | Level | Meaning |
+| --- | --- | --- |
+| `slack_inbox_gave_up` | `error` | A pending inbox row exhausted all 5 attempts (`processing_failed`) or expired after 24 hours (`processing_expired`) and moved to `review`. |
+| `health_degraded` | `warn` | One or more health thresholds were crossed (`stale_pending_inbox`, `overdue_echoes`, or `review_spike`). Emitted by the `/api/slack/process` sweeper and `/api/health`. |
+| `slack_queue` (`outcome: "worker_failed"` / `"invalid_job"`) | `error` | Queue consumer failed unexpectedly or received a malformed job payload. |
+| `slack_intake` (`outcome: "queue_failed"`) | `error` | `/api/slack/events` failed to commit an event or publish it to Vercel Queues (returned HTTP 503 to Slack). |
+| `slack_inbox_sweep` (`outcome: "failed"`) | `error` | The `/api/slack/process` sweeper failed unexpectedly. |
+| `echo_job` (`outcome: "failed"`) | `error` | The `/api/echoes` cron threw an unhandled error. |
+| `check_users` (`outcome: "failed"`) | `error` | The daily `/api/check-users` directory sync failed. |
+
+#### Health thresholds and `/api/health`
+
+`lib/health.ts` evaluates three cheap aggregate counts:
+
+- **`stalePendingInbox`** (`stale_pending_inbox`): `>= 1` pending `slack_messages` row older than 10 minutes (`STALE_PENDING_AGE_MS`).
+- **`overdueEchoes`** (`overdue_echoes`): `>= 1` scheduled `status_echoes` row still unposted more than 15 minutes past its due time (`OVERDUE_ECHO_GRACE_MS`, after 07:00 Copenhagen or same-day save).
+- **`recentReviewRows`** (`review_spike`): `>= 10` `slack_messages` rows moved to `review` in the last 24 hours (`REVIEW_SPIKE_THRESHOLD`).
+
+The sweeper runs this check on every working-hours pass. Operators can also query `GET /api/health` with `Authorization: Bearer <CRON_SECRET>` to inspect the current counts and active alerts (`200` with `status: "ok" | "degraded"`, `Cache-Control: no-store`). The endpoint is never public.
+
+#### Suggested alert rules
+
+- **Sentry alerts** (when `SENTRY_DSN` is configured):
+  1. **Immediate alert** on any issue tagged `event:slack_inbox_gave_up`, `event:echo_job`, or `event:check_users`.
+  2. **Threshold alert** on `event:slack_intake` (`outcome:queue_failed`) or `event:slack_queue` (`outcome:worker_failed`): trigger when `>= 3` events occur in 10 minutes.
+  3. **Health degradation alert** on `event:health_degraded`: trigger when seen in 2 consecutive sweeper runs (20 minutes) to avoid single-transient noise while catching stuck queues, broken Echo scopes, or AI Gateway outages quickly.
+- **Vercel Log Drain rules** (Datadog, Better Stack, Axiom, etc.):
+  1. Filter JSON logs where `level = "error"` AND `event IN ("slack_inbox_gave_up", "echo_job", "check_users", "slack_inbox_sweep")` -> alert immediately.
+  2. Filter `event = "health_degraded"` -> alert if `stalePendingInbox >= 1`, `overdueEchoes >= 1`, or `recentReviewRows >= 10` persists across 2 consecutive sweeps.
+  3. Filter `event = "slack_intake" AND outcome = "queue_failed"` -> alert if count `>= 3` in 10 minutes.
 
 ### Historical processing description, superseded
 

@@ -11,6 +11,11 @@ import { statusService } from '@/lib/services/statusService';
 vi.mock('@/lib/slack/inbox', () => ({
   enqueueSlackEvent: vi.fn(),
   processSlackInbox: vi.fn(),
+  SWEEPER_BATCH_SIZE: 10,
+  SWEEPER_TIME_BUDGET_MS: 35_000,
+}));
+vi.mock('@/lib/health', () => ({
+  runHealthCheck: vi.fn().mockResolvedValue({ status: 'ok', alerts: [], counts: {} }),
 }));
 vi.mock('@/lib/slack/queue', () => ({ publishSlackMessage: vi.fn() }));
 vi.mock('@/auth', () => ({ auth: vi.fn() }));
@@ -153,7 +158,11 @@ describe('Slack HTTP authentication boundaries', () => {
     vi.mocked(enqueueSlackEvent).mockResolvedValue({ outcome: 'ignored', reason: 'wrong_channel' });
     expect((await events(signed(JSON.stringify({ text: 'private message' })))).status).toBe(200);
     expect(publishSlackMessage).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith('slack_intake', {
+    expect(log).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      level: 'info',
+      event: 'slack_intake',
+      route: '/api/slack/events',
       outcome: 'ignored',
       reason: 'wrong_channel',
     });

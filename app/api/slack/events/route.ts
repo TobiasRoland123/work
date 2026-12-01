@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { reportError, reportEvent } from '@/lib/observability';
 import { verifySlackSignature } from '@/lib/slack/signature';
 import { enqueueSlackEvent } from '@/lib/slack/inbox';
 import { publishSlackMessage } from '@/lib/slack/queue';
@@ -48,10 +49,11 @@ export async function POST(request: Request) {
   if (payload?.type === 'url_verification' && typeof payload.challenge === 'string') {
     return NextResponse.json({ challenge: payload.challenge });
   }
+  let intake: Awaited<ReturnType<typeof enqueueSlackEvent>> | undefined;
   try {
-    const intake = await enqueueSlackEvent(payload);
+    intake = await enqueueSlackEvent(payload);
     // Only fixed outcomes and normalized identifiers are logged, never message text or secrets.
-    console.info('slack_intake', intake);
+    reportEvent('slack_intake', { route: '/api/slack/events', ...intake });
     if (
       intake.outcome === 'queued' ||
       intake.outcome === 'duplicate_or_stale' ||
@@ -62,8 +64,15 @@ export async function POST(request: Request) {
       await publishSlackMessage({ messageKey: intake.messageKey, revision: intake.revision });
     }
     return NextResponse.json({ ok: true });
-  } catch {
-    console.error('slack_intake', { outcome: 'queue_failed' });
+  } catch (error) {
+    reportError(error, {
+      event: 'slack_intake',
+      route: '/api/slack/events',
+      outcome: 'queue_failed',
+      ...(intake && 'messageKey' in intake
+        ? { messageKey: intake.messageKey, revision: intake.revision }
+        : {}),
+    });
     // Slack retries failed deliveries, including a failed publish after a successful inbox commit.
     return NextResponse.json({ error: 'Unable to queue event' }, { status: 503 });
   }
